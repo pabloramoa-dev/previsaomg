@@ -29,7 +29,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: radar-publicacao
+  group: radar-publicacao-${{ github.event.client_payload.id || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -40,6 +40,7 @@ jobs:
       VIDEO_URL: ${{ github.event.client_payload.video_url || inputs.video_url }}
       CAPA_URL: ${{ github.event.client_payload.capa_url || inputs.capa_url }}
       LEGENDA_B64: ${{ github.event.client_payload.legenda_b64 || inputs.legenda_b64 }}
+      OCORRENCIA_ID: ${{ github.event.client_payload.id }}
       HANDLE: previsaomg
       # publica só se o radar mandou publicar (modo=publicacao) E este canal liberou (RADAR_PUBLICAR=true)
       PUBLICAR: ${{ (github.event_name == 'repository_dispatch' && github.event.client_payload.publicar == 'sim' && vars.RADAR_PUBLICAR == 'true') || (github.event_name == 'workflow_dispatch' && inputs.publicar) }}
@@ -55,23 +56,26 @@ jobs:
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           META_GRAPH_VERSION: ${{ vars.META_GRAPH_VERSION }}
         run: |
+          set -euo pipefail
           printf '%s' "$LEGENDA_B64" | base64 -d > /tmp/LEGENDA.txt
+          ref=""
           if [[ "$PUBLICAR" == "true" ]]; then
-            dia=$(TZ=America/Sao_Paulo date +%F)
-            ref="tags/alerta-diario-${dia}"
-            if gh api "repos/$GITHUB_REPOSITORY/git/ref/$ref" --silent 2>/dev/null; then
-              echo "Alerta diário já reservado: $dia" >> "$GITHUB_STEP_SUMMARY"
-              exit 0
+            # Trava por ocorrência, sem usar a tag do alerta meteorológico diário.
+            id="$OCORRENCIA_ID"
+            if [[ ! "$id" =~ ^[0-9]{7}-[a-z0-9_-]+-[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+              id=$(printf '%s' "$VIDEO_URL" | sha256sum | cut -c1-32)
             fi
-            if ! gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/$ref" -f "sha=$GITHUB_SHA" --silent; then
-              if gh api "repos/$GITHUB_REPOSITORY/git/ref/$ref" --silent; then
-                echo "Alerta diário já reservado: $dia" >> "$GITHUB_STEP_SUMMARY"
-                exit 0
-              fi
-              exit 1
+            ref="tags/radar-publicado-$id"
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/$ref" --silent 2>/dev/null; then
+              echo "Ocorrência já publicada: $id" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
             fi
           fi
           EXTRA=""; [ "$PUBLICAR" = "true" ] && EXTRA="--publicar"
           python /tmp/modelo/scripts/rede/radar/publicar.py --video-url "$VIDEO_URL" \
             --legenda /tmp/LEGENDA.txt --handle "$HANDLE" ${CAPA_URL:+--capa-url "$CAPA_URL"} $EXTRA \
             | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ -n "$ref" ]]; then
+            # Só registra após o publicador confirmar a mídia na Meta.
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/$ref" -f "sha=$GITHUB_SHA" --silent
+          fi
