@@ -107,7 +107,7 @@ class CastSheet(Scene):
         self.add(Text('ELENCO ' + _estado.marca(),font='Poppins',font_size=36,color=INK).move_to([0,6.5,0]))
         for column,name in enumerate(('bira','bia')):
             x=-1.8 if column==0 else 1.8
-            self.add(Text('Bira do Tempo' if name=='bira' else 'Bia',font='Poppins',font_size=23,color=INK).move_to([x,5.95,0]))
+            self.add(Text('Bira' if name=='bira' else 'Bia',font='Poppins',font_size=23,color=INK).move_to([x,5.95,0]))
             for i,mood in enumerate(EXPRESSIONS):
                 v=expression(presenter(name),mood)
                 g = v['grupo']
