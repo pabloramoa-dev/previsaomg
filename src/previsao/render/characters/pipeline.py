@@ -28,7 +28,7 @@ def beat(text, kind='nenhum', **data):
 
 def demo_beats(character):
     if character in {'bira', 'bia'}:
-        name = 'Bira do Tempo' if character == 'bira' else 'Bia'
+        name = 'Bira' if character == 'bira' else 'Bia'
         return [beat(f'Eu sou {name}, do Previsão Rio. Vamos olhar o tempo com calma?'),
                 beat('Entre a orla e a Baixada, a previsão pode mudar bastante.', acao='apontar'),
                 beat('Com os dados de cada região, fica mais fácil decidir o seu dia.'),
