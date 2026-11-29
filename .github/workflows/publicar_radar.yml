@@ -3,7 +3,7 @@ name: Publicar edição extraordinária do radar
 # Recebe do previsao-modelo (Radar de Ocorrências) uma edição já renderizada,
 # com o vídeo num Release público de lá, e publica neste perfil.
 # Duas travas: o radar só pede publicação com modo=publicacao, e AQUI só publica
-# de verdade com a variável do repositório RADAR_PUBLICAR = true. Fora disso,
+# de verdade com a variável do repositório RADAR_PUBLICAR diferente de false. Fora disso,
 # apenas confere a conta e a legenda (dry-run). Não mexe nos Reels diários.
 
 on:
@@ -42,8 +42,8 @@ jobs:
       LEGENDA_B64: ${{ github.event.client_payload.legenda_b64 || inputs.legenda_b64 }}
       OCORRENCIA_ID: ${{ github.event.client_payload.id }}
       HANDLE: previsaomg
-      # publica só se o radar mandou publicar (modo=publicacao) E este canal liberou (RADAR_PUBLICAR=true)
-      PUBLICAR: ${{ (github.event_name == 'repository_dispatch' && github.event.client_payload.publicar == 'sim' && vars.RADAR_PUBLICAR == 'true') || (github.event_name == 'workflow_dispatch' && inputs.publicar) }}
+      # publica só se o radar mandou publicar (modo=publicacao) E este canal liberou (RADAR_PUBLICAR não é false)
+      PUBLICAR: ${{ (github.event_name == 'repository_dispatch' && github.event.client_payload.publicar == 'sim' && vars.RADAR_PUBLICAR != 'false') || (github.event_name == 'workflow_dispatch' && inputs.publicar) }}
     steps:
       - uses: actions/setup-python@v5
         with: {python-version: '3.12'}
@@ -60,14 +60,15 @@ jobs:
           printf '%s' "$LEGENDA_B64" | base64 -d > /tmp/LEGENDA.txt
           ref=""
           if [[ "$PUBLICAR" == "true" ]]; then
-            # Trava por ocorrência, sem usar a tag do alerta meteorológico diário.
+            # Trava por ocorrência e versão editorial; não bloqueia novos fatos.
             id="$OCORRENCIA_ID"
             if [[ ! "$id" =~ ^[0-9]{7}-[a-z0-9_-]+-[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
               id=$(printf '%s' "$VIDEO_URL" | sha256sum | cut -c1-32)
             fi
-            ref="tags/radar-publicado-$id"
+            versao=$(sha256sum /tmp/LEGENDA.txt | cut -c1-24)
+            ref="tags/radar-publicado-$id-$versao"
             if gh api "repos/$GITHUB_REPOSITORY/git/ref/$ref" --silent 2>/dev/null; then
-              echo "Ocorrência já publicada: $id" >> "$GITHUB_STEP_SUMMARY"
+              echo "Edição já publicada: $id ($versao)" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
           fi
