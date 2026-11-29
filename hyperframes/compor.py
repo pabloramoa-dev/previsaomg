@@ -57,7 +57,7 @@ CEUS = {  # topo, meio, morros, mar
 MOUTH = {"X": 0.06, "A": 0.1, "B": 0.35, "C": 0.6, "D": 1.0, "E": 0.7,
          "F": 0.3, "G": 0.3, "H": 0.45}
 _ELENCO = {
-    'bira': {'nome': 'BIRA DO TEMPO', 'pele': '#A96D49',
+    'bira': {'nome': 'BIRA', 'pele': '#A96D49',
              'camisa': TEAL, 'logo': '#ffffff', 'kicker': 'PREVISÃO DAS 6H'},
     'bia': {'nome': 'BIA', 'pele': '#C78359',
             'camisa': '#F0B94D', 'logo': INK, 'kicker': 'PREVISÃO DAS 18H'},
@@ -79,7 +79,7 @@ def esc(s):
 
 # ------------------------------------------------------- Bira / Bia (SVG) ---
 def apresentador_svg(nome):
-    """Bira do Tempo / Bia redesenhados em SVG a partir do elenco.py
+    """Bira / Bia redesenhados em SVG a partir do elenco.py
     (Manim): 1 unidade = 150 px, cabeça centrada em (260, 230)."""
     c = APRESENTADOR[nome]
     bia = nome == 'bia'
