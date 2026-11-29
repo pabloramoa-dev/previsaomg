@@ -3,6 +3,18 @@
   "status": "partial",
   "errors": [
     {
+      "media_id": "17929409859431528",
+      "error": "HTTPError"
+    },
+    {
+      "media_id": "18650049622056340",
+      "error": "HTTPError"
+    },
+    {
+      "media_id": "17986895588903852",
+      "error": "HTTPError"
+    },
+    {
       "media_id": "17981616519150195",
       "error": "HTTPError"
     },
@@ -15,6 +27,6 @@
       "error": "HTTPError"
     }
   ],
-  "updated_at": "2026-11-28T22:09:51.373771+00:00",
+  "updated_at": "2026-11-29T22:10:58.165177+00:00",
   "account": "previsaomg"
 }
