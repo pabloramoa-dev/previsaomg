@@ -141,7 +141,7 @@ def claim(path: str | Path, dedupe_key: str,
 
 
 def commit(path: str | Path, dedupe_key: str, media_id: str,
-           reference: datetime | None = None) -> dict[str, Any]:
+           reference: datetime | None = None, *, retencao: dict | None = None) -> dict[str, Any]:
     """Confirma a publicacao. `published_at` e o que `evaluate()` le como historico."""
     reference = reference or now()
 
@@ -151,6 +151,8 @@ def commit(path: str | Path, dedupe_key: str, media_id: str,
         item["status"] = "published"
         item["published_at"] = iso(reference)
         item["media_id"] = media_id
+        if retencao:
+            item["retencao"] = dict(retencao)
         item.pop("release_reason", None)
 
     return _transition(path, dedupe_key, mutate)
