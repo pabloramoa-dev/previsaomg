@@ -65,7 +65,9 @@ def gancho_info(locs, data, quando, *, ancora=None, canal=""):
     def fmt(x):
         return f"{x:g}".replace(".", ",")
     try:
-        slot = date.fromisoformat(str(data)[:10]).toordinal() + int(quando == "amanhã")
+        alvo = date.fromisoformat(str(data)[:10]).toordinal()
+        noite = int(quando == "amanhã")
+        slot = (alvo - noite) * 2 + noite + sum(map(ord, canal))
     except (TypeError, ValueError):
         slot = 0
     fatos = []
@@ -97,19 +99,62 @@ def gancho_info(locs, data, quando, *, ancora=None, canal=""):
         if mn is not None and mn <= 8:
             add(76, c, f"{n}: mínima de {round(mn)} graus {quando}.", f"{round(mn)}°", "frio", "MÍNIMA PREVISTA")
         if mx is not None and mn is not None and mx - mn >= 12:
-            add(65, c, f"{n}: de {round(mn)} a {round(mx)} graus {quando}.", f"{round(mx)}°", "temperatura", "MÁXIMA PREVISTA")
+            lo, hi = round(mn), round(mx)
+            faixas = (
+                f"{n}: de {lo} a {hi} graus {quando}.",
+                f"{n}, espere {lo} a {hi} graus {quando}.",
+                f"Planeje {quando}: {n}, de {lo} a {hi} graus.",
+                f"{n}, mínima de {lo} e máxima de {hi} graus {quando}.",
+                f"{quando.capitalize()}: {n}, entre {lo} e {hi} graus.",
+                f"{n}: {hi} graus de máxima {quando}; mínima de {lo}.",
+                f"Vai sair em {n}? {lo} a {hi} graus {quando}.",
+                f"{n}, faixa de {lo} a {hi} graus {quando}.",
+                f"{n}: {lo} graus de mínima, {hi} de máxima {quando}.",
+                f"Antes de sair: {n}, {lo} a {hi} graus {quando}.",
+                f"{n}, temperatura prevista {quando}: {lo} a {hi} graus.",
+                f"{n}: diferença de {hi-lo} graus entre mínima e máxima {quando}.",
+                f"Organize {quando}: {n}, {lo} a {hi} graus.",
+                f"Confira {n}: de {lo} a {hi} graus {quando}.",
+                f"{n}, máxima de {hi} graus e mínima de {lo} {quando}.",
+                f"Para {quando}, {n}: {lo} a {hi} graus.",
+                f"{n}: temperatura entre {lo} e {hi} graus {quando}.",
+                f"{n}, de {lo} graus até {hi} {quando}.",
+                f"Em {n}, {quando}: de {lo} a {hi} graus.",
+                f"{n}, previsão de {lo} a {hi} graus {quando}.",
+            )
+            add(65, c, faixas[slot % len(faixas)], f"{hi}°", "temperatura", "MÁXIMA PREVISTA")
         if mx is not None:
-            frases = (f"{n}: máxima de {round(mx)} graus {quando}.",
-                      f"{n}, prepare-se para {round(mx)} graus {quando}.",
-                      f"Vai sair em {n}? Máxima de {round(mx)} graus {quando}.",
-                      f"{n}: até {round(mx)} graus {quando}.")
+            hi = round(mx)
+            frases = (
+                f"{n}: máxima de {hi} graus {quando}.",
+                f"{n}, prepare-se para {hi} graus {quando}.",
+                f"Vai sair em {n}? Máxima de {hi} graus {quando}.",
+                f"{n}: até {hi} graus {quando}.",
+                f"Planeje {quando}: {n}, máxima de {hi} graus.",
+                f"{quando.capitalize()}, {n} pode chegar a {hi} graus.",
+                f"{n}, previsão de até {hi} graus {quando}.",
+                f"Antes de sair: {n}, {hi} graus de máxima {quando}.",
+                f"{n}: a máxima chega a {hi} graus {quando}.",
+                f"Quanto faz em {n} {quando}? Até {hi} graus.",
+                f"{n}, máxima prevista {quando}: {hi} graus.",
+                f"Em {n}, {quando}, máxima de {hi} graus.",
+                f"{n}: prepare o dia para até {hi} graus {quando}.",
+                f"Confira {n}: {hi} graus de máxima {quando}.",
+                f"{n}, o termômetro pode chegar a {hi} graus {quando}.",
+                f"{n}: temperatura máxima prevista de {hi} graus {quando}.",
+                f"Para {quando}, {n}: máxima de {hi} graus.",
+                f"{n}, até {hi} graus na previsão de {quando}.",
+                f"{n}: o dia pode chegar a {hi} graus {quando}.",
+                f"Organize {quando}: {n}, até {hi} graus.",
+            )
             add(40, c, frases[slot % len(frases)], f"{round(mx)}°", "temperatura", "MÁXIMA PREVISTA")
     if not fatos:
         return {"fala": f"Confira a previsão {quando}.", "tema": "tempo", "numero": "", "sub": "", "local": ""}
     melhor = max(f[0] for f in fatos)
     empatados = [f for f in fatos if f[0] == melhor]
     preferidos = [f for f in empatados if f[1]]
-    return (preferidos or empatados)[slot % len(preferidos or empatados)][2]
+    escolhido = (preferidos or empatados)[(slot // 3) % len(preferidos or empatados)][2]
+    return escolhido
 
 
 def gancho_rotativo(locs, data, quando, *, ancora=None, canal=""):
