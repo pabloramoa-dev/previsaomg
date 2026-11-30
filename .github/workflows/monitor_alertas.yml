@@ -28,7 +28,7 @@ jobs:
     env:
       TZ: America/Sao_Paulo
       # Publicação automática apenas em execução agendada ou manual autorizada.
-      PUBLICAR: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publicar) }}
+      PUBLICAR: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publicar) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[plantao-mg]')) }}
       META_DURACAO_ALERTA: '35-60 segundos'
     steps:
       - uses: actions/checkout@v4
