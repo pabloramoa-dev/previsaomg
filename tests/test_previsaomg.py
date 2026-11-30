@@ -48,7 +48,11 @@ def test_monitor_exige_aviso_oficial_vigente_para_municipio_monitorado():
     cidades = {'3106200': 'Belo Horizonte'}
     params = {'accepted_events': ['tempestade'], 'next_hours': 24}
     assert ler_cap(cap, cidades, agora, params)[0]['cidades'] == ['Belo Horizonte']
-    for proibido in (cap.replace('3106200', '3106705'),
+    # Cobertura de todos os municípios oficialmente identificados em MG,
+    # inclusive aqueles fora das cidades de referência do boletim comum.
+    outro = cap.replace('Belo Horizonte - MG (3106200)', 'Betim - MG (3106705)')
+    assert ler_cap(outro, cidades, agora, params)[0]['cidades'] == ['Betim']
+    for proibido in (cap.replace('Belo Horizonte - MG (3106200)', 'São Paulo - SP (3550308)'),
                      cap.replace('Actual', 'Test'),
                      cap.replace(fim, inicio),
                      cap.replace('avisos.inmet.gov.br', 'example.org')):
