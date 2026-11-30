@@ -25,3 +25,27 @@ def test_fenomenos():
     assert tipo_evento('Alagamentos') == 'alagamento'
     assert tipo_evento('Inundações') == 'enchente'
     assert tipo_evento('Movimentos de massa') == 'deslizamento'
+
+
+def test_parametros_e_abrangencia_sem_inventar_cidades():
+    xml = CAP.replace('Juiz de Fora/MG', 'Minas Gerais/MG')
+    a = ler_idap(xml, CIDADES, AGORA)
+    assert len(a) == 1 and a[0]['cidades'] == []
+    assert a[0]['abrangencia'] == ['Minas Gerais/MG']
+    xml = xml.replace('</c:info>', '<c:parameter><c:valueName>Municípios</c:valueName><c:value>3136702</c:value></c:parameter></c:info>')
+    assert ler_idap(xml, CIDADES, AGORA)[0]['cidades'] == ['Juiz de Fora']
+
+
+def test_roteiro_exibe_todos_municipios_em_cartazes():
+    from scripts.monitor_alertas import roteiro_oficial
+    aviso = ler_idap(CAP,CIDADES,AGORA)[0]
+    aviso['cidades'] = ['Juiz de Fora','Ubá','Betim','Contagem','Belo Horizonte','Cipotânea','Santos Dumont']
+    r = roteiro_oficial(aviso)
+    cartazes = [f for f in r['falas'] if f.get('lista_municipios') == 'sim']
+    assert len(cartazes) == 3
+    for cidade in aviso['cidades']:
+        assert any(cidade in f['fala'] for f in cartazes)
+        assert any(cidade == f.get(k) for f in cartazes for k in ('onde','detalhe','quando'))
+    aviso['cidades'] = []
+    r = roteiro_oficial(aviso)
+    assert 'não informa os municípios' in r['legenda']
