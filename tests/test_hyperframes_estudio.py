@@ -62,7 +62,10 @@ def test_html_tem_cinco_previsoes_e_marca_do_rio():
     html = compor(pacote())
     for c in pacote()['cidades']:
         assert c['nome'].upper() in html
-    assert '@PREVISAORJ' in html and 'BIRA DO TEMPO' in html
+    from src.previsao import estado
+    assert estado.arroba().upper() in html and 'BIRA' in html
+    assert 'BIRA DO TEMPO' not in html
+    assert '<svg viewBox="0 0 120 120"' in html
     assert 'Math.random' not in html and 'Date.now' not in html
     assert 'window.__timelines["main"]' in html
 
@@ -71,7 +74,8 @@ def test_bia_amanha():
     # A fixture técnica não tem o bloco de amanhã: usa o de hoje no lugar dele.
     snap = dict(SNAP, forecast=dict(SNAP['forecast'], tomorrow=SNAP['forecast']['today']))
     html = compor(pacote('bia', lambda s, i: amanha_no_estado(snap, i), 'amanha_no_estado'))
-    assert 'BIA' in html and 'AMANHÃ NO RIO' in html
+    assert 'BIA' in html and 'AMANHÃ' in html
+    assert 'BIA DA ORLA' not in html
 
 
 def test_card_de_seguir_e_da_conta_do_canal():
