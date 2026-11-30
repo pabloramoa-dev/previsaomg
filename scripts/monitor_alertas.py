@@ -145,6 +145,128 @@ def roteiro_oficial(aviso):
     }
 
 
+# Um boletim estadual, não um único CAP. Cada aviso original continua no JSON.
+GRAVIDADE = {'Extreme': 3, 'Severe': 2, 'Moderate': 1, 'Minor': 0}
+TOTAL_MG = 853
+
+
+def consolidar_avisos(avisos, agora, fontes=None):
+    from scripts.alertas_idap import norm
+    ativos = [a for a in avisos if datetime.fromisoformat(a['fim']) > agora]
+    grupos = {}
+    conjuntos = {'vigentes': {}, 'futuros': {}}
+    for a in ativos:
+        periodo = 'vigentes' if datetime.fromisoformat(a['inicio']) <= agora else 'futuros'
+        fonte = 'INMET' if a.get('orgao') == 'INMET' else 'Defesa Civil'
+        nomes = {norm(n): n for n in a['cidades']}
+        conjuntos[periodo].update(nomes)
+        k = (periodo, a.get('severidade',''), norm(a['evento']), fonte)
+        g = grupos.setdefault(k, dict(periodo=periodo, severidade=k[1], evento=a['evento'],
+                                      fonte=fonte, cidades={}, sem_lista=0, inicios=[], fins=[], urls=set()))
+        g['cidades'].update(nomes)
+        g['sem_lista'] += not bool(nomes)
+        g['inicios'].append(a['inicio'])
+        g['fins'].append(a['fim'])
+        g['urls'].add(a['fonte'])
+    resultado = []
+    for g in grupos.values():
+        g['cidades'] = sorted(g['cidades'].values(), key=norm)
+        g['urls'] = sorted(g['urls'])
+        g['inicios'] = sorted(set(g['inicios']))
+        g['fins'] = sorted(set(g['fins']))
+        resultado.append(g)
+    resultado.sort(key=lambda g: (g['periodo'] != 'vigentes', -GRAVIDADE.get(g['severidade'],0),
+                                  g['evento'], g['fonte']))
+    return dict(checagem=agora.isoformat(), total_estado=TOTAL_MG, fontes=fontes or {},
+                vigentes=sorted(conjuntos['vigentes'].values(), key=norm),
+                futuros=sorted(conjuntos['futuros'].values(), key=norm), grupos=resultado)
+
+
+def percentual(n):
+    return f'{100*n/TOTAL_MG:.1f}'.replace('.', ',')
+
+
+def chave_boletim(avisos, resumo):
+    base = [sorted(chave(a) + ':' + a['inicio'] + ':' + a['fim'] for a in avisos),
+            [(g['periodo'],g['evento'],g['severidade'],g['fonte']) for g in resumo['grupos']]]
+    return hashlib.sha256(json.dumps(base,ensure_ascii=False).encode()).hexdigest()[:24]
+
+
+def roteiro_consolidado(avisos, resumo):
+    agora = datetime.fromisoformat(resumo['checagem']).astimezone(estado.fuso())
+    fim = min(datetime.fromisoformat(a['fim']) for a in avisos)
+    n = len(resumo['vigentes'])
+    nf = len(resumo['futuros'])
+    total = len(set(resumo['vigentes']) | set(resumo['futuros']))
+    fontes = ', '.join(sorted({g['fonte'] for g in resumo['grupos']}))
+    if n:
+        abertura = f'Atenção, Minas Gerais! {n} dos 853 municípios têm avisos vigentes identificados. São {percentual(n)} por cento do estado, segundo {fontes}.'
+    else:
+        abertura = f'Atenção, Minas Gerais! Há avisos oficiais de {fontes}.'
+    if not n and nf:
+        abertura += f' Há avisos futuros para {nf} municípios.'
+    if not n and not nf:
+        abertura += ' A fonte não detalhou os municípios.'
+    if any(v != 'ok' for v in resumo['fontes'].values()):
+        abertura += ' A consulta foi parcial.'
+    falas = [{'cena':'abertura','quem':'bia','fala':abertura}]
+    def fala(cena, texto, **kw):
+        falas.append(dict(cena=cena, quem='bira' if len(falas)%2 else 'bia', fala=texto, **kw))
+    if n:
+        fala('cartaz', f'São {n} municípios com avisos vigentes, sem contar a mesma cidade duas vezes.',
+             rotulo='MINAS GERAIS', nome=f'{n} DE 853', onde=f'{percentual(n)}% dos municípios')
+    for g in resumo['grupos']:
+        cidades = g['cidades']
+        q = len(cidades)
+        grau = {'Extreme':'extremo','Severe':'severo','Moderate':'moderado','Minor':'baixo'}.get(g['severidade'],'oficial')
+        if g['fonte'] == 'INMET':
+            grau = {'Extreme':'vermelho','Severe':'laranja','Moderate':'amarelo'}.get(g['severidade'],grau)
+        futuro = g['periodo'] == 'futuros'
+        inicio = min(datetime.fromisoformat(t) for t in g['inicios']).astimezone(estado.fuso())
+        fim_g = min(datetime.fromisoformat(t) for t in g['fins']).astimezone(estado.fuso())
+        janela = (f'A partir de {inicio:%d/%m %H:%M}. ' if futuro else '') + (
+                  f'Até {fim_g:%d/%m %H:%M}' if len(g['fins']) == 1 else f'Validades variam; primeira até {fim_g:%d/%m %H:%M}')
+        titulo = f"{g['evento']} — {grau}"
+        texto = f"{g['fonte']}: {'aviso futuro' if futuro else 'aviso vigente'} de {g['evento'].lower()}, nível {grau}."
+        if q:
+            texto += f' {q} municípios, {percentual(q)} por cento do estado.'
+        if g['sem_lista']:
+            texto += ' Há aviso sem identificação municipal.'
+        fala('cartaz', texto, rotulo=('FUTURO' if futuro else 'VIGENTE') + ' • ' + g['fonte'],
+             nome=titulo, onde=f'{q} municípios identificados' if q else 'Municípios não informados', detalhe=janela)
+        # Menos de dez no total: todos. Para avisos graves extensos, resumir
+        # e citar exemplos, sem dar a entender que sejam as únicas localidades.
+        destacar = cidades if total < 10 or (GRAVIDADE.get(g['severidade'],0) >= 2 and q < 10) else (
+            cidades[:3] if GRAVIDADE.get(g['severidade'],0) >= 2 else [])
+        for i in range(0,len(destacar),3):
+            lote = destacar[i:i+3]
+            parcial = len(destacar) < q
+            fala('cartaz', ('Entre os municípios afetados: ' if parcial else 'Municípios: ') + ', '.join(lote) + '.',
+                 rotulo=('EXEMPLOS' if parcial else 'MUNICÍPIOS') + ' • ' + grau.upper(),
+                 nome=g['evento'], lista_municipios='sim', **dict(zip(('onde','detalhe','quando'),lote)))
+    if nf and n:
+        fala('frase', f'Além disso, há avisos futuros para {nf} municípios. As áreas podem se sobrepor.')
+    fala('frase','Não atravesse áreas alagadas. Em caso de tempestade, procure abrigo longe de árvores e janelas. Emergências: Defesa Civil, cento e noventa e nove, ou bombeiros, cento e noventa e três.')
+    fala('cta','Compartilhe e confira o aviso oficial da sua cidade.', chamada='COMPARTILHE O ALERTA', sub='Defesa Civil / INMET')
+    linhas = [f'Minas Gerais: {n} de {TOTAL_MG} municípios com avisos vigentes identificados ({percentual(n)}%).',
+              f'Avisos futuros: {nf} municípios; união das duas janelas: {total}.']
+    if any(v != 'ok' for v in resumo['fontes'].values()):
+        linhas.append('Consulta parcial; os totais podem estar incompletos.')
+    for g in resumo['grupos']:
+        q=len(g['cidades'])
+        linhas.append(f"{g['fonte']} | {g['periodo']} | {g['evento']} ({g['severidade']}): {q} municípios" +
+                      (', ' + ', '.join(g['cidades']) if q and q < 10 else '') +
+                      ('; há aviso sem lista municipal' if g['sem_lista'] else '') + '.')
+    rodape = f'\nFontes: https://avisos.inmet.gov.br/ e https://idap.mdr.gov.br/ · {estado.arroba()} · Ref. {chave_boletim(avisos,resumo)}'
+    legenda = '\n'.join(linhas)
+    if len(legenda)+len(rodape)>1950:
+        legenda = legenda[:1700].rsplit('\n',1)[0]+'\nDemais avisos detalhados no vídeo e fontes oficiais.'
+    return dict(tipo='alerta', apresenta='bia', validade=fim.isoformat(), titulo='ALERTAS EM MINAS GERAIS',
+                etiquetas=[f'{n} MUNICÍPIOS VIGENTES',f'{percentual(n)}% DO ESTADO'], fonte=fontes,
+                ticker=[f'{g["fonte"]}: {g["evento"]} — {len(g["cidades"])} municípios ({g["periodo"]})' for g in resumo['grupos']],
+                falas=falas, legenda=legenda+rodape)
+
+
 def main():
     agora = datetime.now(estado.fuso())
     cidades = {str(loc['ibge']): loc['name'] for loc in config.locations_by_tier(2)}
@@ -189,23 +311,17 @@ def main():
     tags = set()
     if os.environ.get('GITHUB_ACTIONS') == 'true':
         tags = set(subprocess.check_output(['git','tag','--list','alerta-mg-*'], text=True).splitlines())
-    reemitir = os.environ.get('REEMITIR_MUNICIPIOS') == 'true'
-    def concluido(a):
-        novo = all(f'alerta-mg-{chave(a)}-{k}' in tags for k in ('reel','story'))
-        antigo = all(f'alerta-mg-{chave(a, False)}-{k}' in tags for k in ('reel','story'))
-        return novo or (antigo and not reemitir)
-    elegiveis = [a for a in alertas if not concluido(a)]
-    if not elegiveis:
-        print('Avisos já processados; nenhuma nova publicação.')
+    resumo = consolidar_avisos(alertas, agora, fontes)
+    saida.with_name('resumo_alertas_mg.json').write_text(json.dumps(resumo,ensure_ascii=False,indent=2),encoding='utf-8')
+    identificador = chave_boletim(alertas,resumo)
+    if all(f'alerta-mg-{identificador}-{k}' in tags for k in ('reel','story')):
+        print('Boletim consolidado já processado.')
         return
-    selecionado = min(elegiveis, key=lambda a: (
-        -{'Extreme':3,'Severe':2,'Moderate':1}.get(a.get('severidade'),0),
-        -bool(a['cidades']),
-        -int(datetime.fromisoformat(a.get('emitido',a['inicio'])).timestamp())))
-    roteiro.write_text(yaml.safe_dump(roteiro_oficial(selecionado), allow_unicode=True, sort_keys=False), encoding='utf-8')
+    r = roteiro_consolidado(alertas,resumo)
+    roteiro.write_text(yaml.safe_dump(r, allow_unicode=True, sort_keys=False),encoding='utf-8')
     saida.with_name('alerta_selecionado.json').write_text(json.dumps(
-        {'chave': chave(selecionado), 'fim': selecionado['fim'], 'aviso': selecionado},
-        ensure_ascii=False), encoding='utf-8')
+        {'chave':identificador,'fim':r['validade'],'avisos':alertas},ensure_ascii=False),encoding='utf-8')
+    print(f"Boletim consolidado: {len(resumo['vigentes'])} municípios vigentes; {len(resumo['futuros'])} futuros; {len(resumo['grupos'])} grupos.")
 
 
 if __name__ == '__main__':
