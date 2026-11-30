@@ -284,7 +284,11 @@ def tema_visual(b):
     txt = (" ".join(str(d.get(k, "")) for k in ("sub", "titulo", "detalhe")) + " " + b.get("legenda", b.get("fala", ""))).lower()
     if "sem chuva" in txt or "não há chuva" in txt:
         return "seco"
-    if "granizo" in txt or "temporal" in txt or "trovoada" in txt:
+    if "granizo" in txt:
+        return "granizo"
+    if "ciclone" in txt:
+        return "ciclone"
+    if "temporal" in txt or "trovoada" in txt:
         return "temporal"
     if "rajada" in txt or "vento" in txt or "km/h" in txt:
         return "vento"
@@ -310,10 +314,14 @@ def icone_tempo(tema, tamanho=200):
     nuvem = '<path d="M25 60 Q13 47 30 38 Q35 18 56 28 Q72 10 84 33 Q105 32 103 53 Q101 65 87 65 H35 Q25 65 25 60Z" fill="#dbeafe" stroke="#10263b" stroke-width="4"/>'
     sol = '<g stroke="#facc15" stroke-width="5" stroke-linecap="round"><path d="M60 4v12M60 104v12M4 60h12M104 60h12M20 20l9 9M91 91l9 9M20 100l9-9M91 29l9-9"/></g><circle cx="60" cy="60" r="29" fill="#facc15" stroke="#f59e0b" stroke-width="4"/>'
     term = '<rect x="49" y="12" width="22" height="71" rx="11" fill="white" stroke="#10263b" stroke-width="4"/><circle cx="60" cy="90" r="20" fill="{cor}" stroke="#10263b" stroke-width="4"/><path d="M60 32V91" stroke="{cor}" stroke-width="11" stroke-linecap="round"/><path d="M77 25h10M77 43h10M77 61h10" stroke="white" stroke-width="4" stroke-linecap="round"/>'
-    if tema in ("chuva", "temporal"):
+    if tema in ("chuva", "temporal", "granizo"):
         desenho = nuvem + '<g class="nu-gotas" stroke="#60a5fa" stroke-width="6" stroke-linecap="round"><path d="M35 78l-7 16M57 78l-7 16M82 78l-7 16M100 78l-7 16"/></g>'
+        if tema == "granizo":
+            desenho = nuvem + '<g fill="#dbeafe" stroke="#60a5fa" stroke-width="3"><circle cx="32" cy="80" r="6"/><circle cx="55" cy="94" r="7"/><circle cx="78" cy="80" r="6"/><circle cx="97" cy="98" r="5"/></g>'
         if tema == "temporal":
             desenho += '<path d="M61 63L48 87h15L51 111l30-34H65l12-14Z" fill="#facc15" stroke="#10263b" stroke-width="2"/>'
+    elif tema == "ciclone":
+        desenho = '<g fill="none" stroke="#dbeafe" stroke-width="7" stroke-linecap="round"><path d="M20 38C45 1 101 12 99 51S55 95 42 65S77 37 76 57"/><path d="M100 82C75 119 19 108 21 69S65 25 78 55"/></g>'
     elif tema == "vento":
         desenho = '<g fill="none" stroke="#93c5fd" stroke-width="7" stroke-linecap="round"><path d="M10 37H83q23 0 16-15q-7-12-20-3M10 60h98M10 82h62q22 0 16 15q-7 12-20 4"/></g>'
     elif tema == "umidade":
@@ -456,9 +464,11 @@ def cena_quadro(p, cena, bat):
 def cena_alerta(p, cena, bat):
     b = bat[cena["batidas"][0]]
     d = b["dados"]
+    tema = tema_visual(b)
+    aviso_svg = f'''<svg viewBox="-130 -120 260 230" width="240" height="212"><path d="M0 -105 L118 98 L-118 98 Z" fill="{YEL}" stroke="{PT}" stroke-width="12" stroke-linejoin="round"/>
+  <rect x="-13" y="-48" width="26" height="92" rx="10" fill="{PT}"/><circle cx="0" cy="70" r="15" fill="{PT}"/></svg>'''
     miolo = f'''<div class="al-fundo"></div>
- <div class="al-icone"><svg viewBox="-130 -120 260 230" width="240" height="212"><path d="M0 -105 L118 98 L-118 98 Z" fill="{YEL}" stroke="{PT}" stroke-width="12" stroke-linejoin="round"/>
-  <rect x="-13" y="-48" width="26" height="92" rx="10" fill="{PT}"/><circle cx="0" cy="70" r="15" fill="{PT}"/></svg></div>
+ <div class="al-icone">{icone_tempo(tema, 200) if tema != "tempo" else aviso_svg}</div>
  <div class="al-titulo">{esc(d.get("titulo", "ATENÇÃO").upper())}</div>
  <div class="al-det"><span>{esc(d.get("detalhe", ""))}</span></div>
  <div class="al-carimbo" data-layout-allow-overlap="true"><span>ATENÇÃO</span></div>'''
