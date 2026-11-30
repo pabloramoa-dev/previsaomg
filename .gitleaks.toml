@@ -1,0 +1,13 @@
+# Preserve todas as regras padrão. Apenas o SHA-256 calculado localmente
+# pelo motor editorial (não uma credencial) é excluído desta regra específica.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+  [[rules.allowlists]]
+  description = "Identificador SHA-256 de deduplicação da fila editorial"
+  condition = "AND"
+  paths = ['''(^|/)data/editorial_queue\.json$''']
+  regexTarget = "line"
+  regexes = ['''^\s*"dedupe_key"\s*:\s*"[a-f0-9]{64}"\s*,?\s*$''']
