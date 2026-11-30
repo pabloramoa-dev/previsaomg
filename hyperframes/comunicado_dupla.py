@@ -309,6 +309,9 @@ def cena_cartaz(p, cena, bat):
                      f'<span class="ct-val">{esc(d[chave])}</span></div>'
                      for chave, rot in (('quando', 'QUANDO'), ('onde', 'ONDE'), ('detalhe', 'DETALHE'))
                      if d.get(chave))
+    if d.get('lista_municipios') == 'sim':
+        linhas = ''.join(f'<div class="ct-linha"><span class="ct-val">{esc(d[k])}</span></div>'
+                         for k in ('onde', 'detalhe', 'quando') if d.get(k))
     selo = f'<div class="ct-selo" data-layout-allow-overlap="true"><span>{esc(d["selo"])}</span></div>' if d.get('selo') else ''
     tam = 112 if len(nome) <= 16 else 96 if len(nome) <= 24 else 80
     miolo = f'''{C.paisagem(p["ceu"], "ct" + cena["id"], com_sol=False)}
