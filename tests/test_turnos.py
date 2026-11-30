@@ -248,11 +248,7 @@ def test_rodizio_de_retencao_e_engajamento():
         assert quando in fala.lower() and len(fala.split()) <= 12
         assert fala == gancho_rotativo(pontos, alvo, quando, canal='teste')
         if quando == 'amanhã':
-            # Noite: abertura simples e pedido de compartilhamento fixos
-            # (referência editorial de 27/11/2026).
-            assert fala == 'Amanhã, o tempo em Minas Gerais fica assim.'
             assert cta == 'Manda pra quem vai sair amanhã.'
-            continue
         assert 'Cidade A' in fala or 'Cidade B' in fala
         assert not any(x in fala.lower() for x in ('alerta', 'rajada', 'chuva forte'))
         ganchos.add(fala)
