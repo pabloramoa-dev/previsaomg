@@ -18,8 +18,24 @@ jobs:
           persist-credentials: false
       - name: Scan Git history (redacted)
         run: |
-          docker run --rm -v "$GITHUB_WORKSPACE:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.3 git /repo --redact=100 --no-banner --log-opts="--all"
+          docker run --rm -v "$RUNNER_TEMP:/tmp" -v "$GITHUB_WORKSPACE:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.3 git /repo --redact=100 --no-banner --report-format=json --report-path=/tmp/gitleaks-git.json --log-opts="--all"
       - name: Scan tracked working tree (redacted)
         if: always()
         run: |
-          docker run --rm -v "$GITHUB_WORKSPACE:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.3 dir /repo --redact=100 --no-banner
+          docker run --rm -v "$RUNNER_TEMP:/tmp" -v "$GITHUB_WORKSPACE:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.3 dir /repo --redact=100 --no-banner --report-format=json --report-path=/tmp/gitleaks-dir.json
+      - name: Resumo seguro das ocorrências (sem conteúdo dos segredos)
+        if: always()
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, collections
+          for kind in ('git','dir'):
+              p=pathlib.Path(os.environ['RUNNER_TEMP'])/f'gitleaks-{kind}.json'
+              if not p.exists():
+                  print(kind, 'relatório indisponível'); continue
+              items=json.loads(p.read_text()) or []
+              counts=collections.Counter((x.get('RuleID',''),x.get('File','')) for x in items)
+              print(kind, len(items), 'ocorrências; regra, arquivo, quantidade:')
+              for (rule,path),count in counts.most_common(100):
+                  print(json.dumps({'rule':rule,'path':path,'count':count},ensure_ascii=True))
+              p.unlink()
+          PY
