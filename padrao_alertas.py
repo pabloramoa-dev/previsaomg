@@ -49,7 +49,11 @@ def montar(avisos,local,canal,agora,tz=None):
         inis=sorted({datetime.fromisoformat(a["inicio"]).astimezone(tz).date() if tz else datetime.fromisoformat(a["inicio"]).date() for a in aa})
         dia=lambda d:f"dia {d.day} do {d.month}"
         fim="Até "+dia(fins[0]) if len(fins)==1 else "Validades entre "+dia(fins[0])+" e "+dia(fins[-1])
-        janelas.append(("A partir de "+dia(inis[0])+". " if futuro else "")+fim)
+        if len(inis)==len(fins)==1 and inis[0]==fins[0]:
+            janela="Válido para o "+dia(inis[0])
+        else:
+            janela=("A partir de "+dia(inis[0])+". " if futuro else "")+fim
+        janelas.append(janela)
     comum=len(set(janelas))==1 and not any(k[2] for k,_ in ordenados)
     beats=[]; listas=[]; chave=[]; por_cidade=defaultdict(list); riscos=[]
     for i,((_,sev,futuro),aa) in enumerate(ordenados,1):
@@ -67,7 +71,7 @@ def montar(avisos,local,canal,agora,tz=None):
         lotes=[nomes[j:j+3] for j in range(0,len(nomes),3)] if 0<len(nomes)<=10 else [None]
         for j,lote in enumerate(lotes):
             trecho=", ".join(lote[:-1])+" e "+lote[-1] if lote and len(lote)>1 else lote[0] if lote else area
-            fala=(prefixo+": " if j==0 else "Também em ")+trecho+"."
+            fala=(prefixo+": " if j==0 else "Em ")+trecho+"."
             if j==len(lotes)-1:
                 if desconhecido and lote: fala+=" Há aviso sem lista municipal."
                 fala+=complemento
