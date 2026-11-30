@@ -17,8 +17,6 @@ import yaml
 from src.previsao import config, estado
 
 INMET = 'https://apiprevmet3.inmet.gov.br'
-IDAP = 'https://idapfile.mdr.gov.br/idap/api/rss/cap'
-CAP_NS = {'c': 'urn:oasis:names:tc:emergency:cap:1.2'}
 NS = {'cap': 'urn:oasis:names:tc:emergency:cap:1.2'}
 TIPOS = {
     'TEMPESTADE': 'tempestade', 'GRANIZO': 'granizo', 'VENDAVAL': 'vendaval',
@@ -89,86 +87,10 @@ def chave(aviso):
     return hashlib.sha256(base.encode()).hexdigest()[:24]
 
 
-def normal(s):
-    return unicodedata.normalize('NFKD', str(s)).encode('ascii','ignore').decode().upper().strip()
-
-def ler_idap(content, agora, municipios):
-    """CAP oficial IDAP; só aceita localidades de MG identificadas por IBGE ou área textual explícita."""
-    raiz=SafeXML.fromstring(content)
-    alertas=[raiz] if raiz.tag == "{"+CAP_NS["c"]+"}alert" else raiz.findall(".//c:alert",CAP_NS)
-    if not alertas and raiz.tag.split("}")[-1] not in ("feed","rss"):
-        raise ValueError("Resposta IDAP não reconhecida")
-    saida=[]
-    cancelados=set()
-    for a in alertas:
-        def f(k): return a.findtext("c:"+k,"",CAP_NS)
-        if f("status")=="Actual" and f("msgType") in ("Cancel","Update"):
-            cancelados.update(x.split(",")[1] for x in f("references").split() if len(x.split(","))==3)
-    for a in alertas:
-        def f(k): return a.findtext("c:"+k,"",CAP_NS)
-        if f("status")!="Actual" or f("msgType") not in ("Alert","Update") or f("scope")!="Public":
-            continue
-        if not f("identifier") or f("identifier") in cancelados or not f("sender"): continue
-        try: sent=datetime.fromisoformat(f("sent"))
-        except ValueError: continue
-        if sent.tzinfo is None or sent>agora+timedelta(minutes=5): continue
-        for info in a.findall("c:info",CAP_NS):
-            def v(k): return info.findtext("c:"+k,"",CAP_NS)
-            if v("language") and not v("language").lower().startswith("pt"): continue
-            if "DEFESA CIVIL" not in normal(v("senderName")+" "+f("sender")).replace("_"," ").replace("-"," "): continue
-            evento=normal(v("event"))
-            if not evento or re.search(r"\b(TESTE|SIMULADO|DEMONSTRACAO|EXERCICIO)\b",evento+" "+normal(v("headline"))): continue
-            tipos=(("TORNADO","tornado"),("DESLIZAMENTO","deslizamento"),("MOVIMENTO DE MASSA","deslizamento"),
-                   ("ENXURRADA","enxurrada"),("INUNDAC","inundacao"),("TRANSBORDAMENTO","inundacao"),
-                   ("ALAGAMENTO","alagamento"),("CICLONE","ciclone"),("GRANIZO","granizo"),
-                   ("TEMPESTADE","temporal"),("TEMPORAL","temporal"),("CHUVA","chuva"),
-                   ("VENDAVAL","vento"),("VENTO","vento"))
-            tipo=next((t for k,t in tipos if k in evento),None)
-            if not tipo: continue
-            try:
-                inicio=datetime.fromisoformat(v("onset") or v("effective") or f("sent"))
-                fim=datetime.fromisoformat(v("expires"))
-            except ValueError: continue
-            if not inicio.tzinfo or not fim.tzinfo or fim<=agora or inicio>=fim or inicio>agora+timedelta(hours=24): continue
-            locais=set()
-            for area in info.findall("c:area",CAP_NS):
-                desc=area.findtext("c:areaDesc","",CAP_NS).strip()
-                for geo in area.findall("c:geocode",CAP_NS):
-                    chave=normal(geo.findtext("c:valueName","",CAP_NS))
-                    cod=geo.findtext("c:value","",CAP_NS).strip()
-                    if ("IBGE" in chave or "MUNICIP" in chave) and cod in municipios:
-                        locais.add(municipios[cod])
-                # Sem código, só aceitar municípios explicitamente acompanhados de MG/Minas Gerais.
-                for parte in re.split(r"[;\n]",desc):
-                    for nome in municipios.values():
-                        if re.search(r"(?<!\w)"+re.escape(normal(nome))+r"\s*[-/,()]\s*(?:MG|MINAS GERAIS)\b",normal(parte)):
-                            locais.add(nome)
-            if not locais: continue
-            saida.append({"id":"idap:"+f("identifier"),"fonte":"Defesa Civil","url":"https://idap.mdr.gov.br/",
-                "tipo":tipo,"evento":v("event"),"severidade":v("severity"),
-                "cidades":sorted(locais,key=normal),"inicio":inicio.isoformat(),"fim":fim.isoformat(),
-                "emitido_em":sent.isoformat(),"descricao":v("description"),"instrucoes":v("instruction")})
-    return saida
-
-
-def avisos_defesa(agora):
-    r = requests.get('https://servicodados.ibge.gov.br/api/v1/localidades/estados/31/municipios', timeout=(10,30))
-    r.raise_for_status()
-    cidades = {str(x['id']):x['nome'] for x in r.json() if str(x['id']).startswith('31')}
-    if len(cidades) != 853:
-        raise ValueError('Cadastro MG incompleto')
-    r = requests.get(IDAP, timeout=(10,30), allow_redirects=False)
-    if r.status_code != 200:
-        raise ValueError('IDAP indisponível')
-    tipos = {'temporal':'tempestade','chuva':'chuva_intensa','vento':'vendaval'}
-    return [dict(a, tipo=tipos.get(a['tipo'],a['tipo']), orgao='Defesa Civil', fonte=IDAP)
-            for a in ler_idap(r.content, agora, cidades)]
-
 def roteiro_oficial(aviso):
     inicio = datetime.fromisoformat(aviso['inicio']).astimezone(estado.fuso())
     fim = datetime.fromisoformat(aviso['fim']).astimezone(estado.fuso())
     evento = aviso['evento']
-    orgao = aviso.get('orgao', 'INMET')
     cidades = ', '.join(aviso['cidades'])
     exemplos = ', '.join(aviso['cidades'][:5])
     orgao = aviso.get('orgao', 'INMET')
@@ -209,38 +131,28 @@ def main():
     parametros = config.load_thresholds()['severe_weather']
     alertas, fontes = [], {}
     try:
-        alertas = []
-    try:
-        alertas.extend(avisos_defesa(agora))
-    except Exception as exc:
-        print('Defesa Civil indisponível:', type(exc).__name__)
-    try:
         ativos = consultar('/avisos/ativos').json()
-            if any(not isinstance(ativos.get(dia), list) for dia in ('hoje', 'futuro')):
-                raise RuntimeError('Janelas da API do INMET ausentes')
-            ids = {str(item['id']) for item in ativos['hoje'] + ativos['futuro']
-                   if codigos(item['municipios'])}
-            falhas = 0
-            for identificador in sorted(ids):
-                try:
-                    if not identificador.isdecimal():
-                        raise ValueError('Identificador INMET inválido')
-                    alertas.extend(ler_cap(consultar('/avisos/rss/' + identificador).content, cidades, agora, parametros))
-                except Exception:
-                    falhas += 1
-            fontes['inmet'] = 'parcial' if falhas else 'ok'
-        except Exception as exc:
-            fontes['inmet'] = type(exc).__name__
-        try:
-            dc, diagnostico = coletar_idap(cidades, agora, parametros['next_hours'])
-            alertas.extend(dc)
-            fontes['defesa_civil'] = diagnostico
-        except Exception as exc:
-            fontes['defesa_civil'] = type(exc).__name__
+        if any(not isinstance(ativos.get(dia), list) for dia in ('hoje', 'futuro')):
+            raise RuntimeError('Janelas da API do INMET ausentes')
+        ids = {str(item['id']) for item in ativos['hoje'] + ativos['futuro']
+               if codigos(item['municipios'])}
+        falhas = 0
+        for identificador in sorted(ids):
+            try:
+                if not identificador.isdecimal():
+                    raise ValueError('Identificador INMET inválido')
+                alertas.extend(ler_cap(consultar('/avisos/rss/' + identificador).content, cidades, agora, parametros))
+            except Exception:
+                falhas += 1
+        fontes['inmet'] = 'parcial' if falhas else 'ok'
     except Exception as exc:
-        print('INMET indisponível:', type(exc).__name__)
-        if not alertas:
-            raise
+        fontes['inmet'] = type(exc).__name__
+    try:
+        dc, diagnostico = coletar_idap(cidades, agora, parametros['next_hours'])
+        alertas.extend(dc)
+        fontes['defesa_civil'] = diagnostico
+    except Exception as exc:
+        fontes['defesa_civil'] = type(exc).__name__
     saida = Path('output/alertas_mg.json')
     saida.parent.mkdir(exist_ok=True)
     roteiro = saida.with_name('roteiro_alerta_mg.yml')
