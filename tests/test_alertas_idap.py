@@ -97,3 +97,19 @@ def test_limite_dez_e_validade_sem_horario():
     fala = ' '.join(f['fala'] for f in v['falas'])
     assert '11 municípios' in fala and 'Cidade 00' not in fala
     assert all(t not in fala.lower() for t in ('recorte','duplicidade','por cento','%'))
+
+
+def test_prioridade_alternancia_icones_e_validade_compacta():
+    from scripts.monitor_alertas import consolidar_avisos, roteiro_consolidado
+    a = ler_idap(CAP,CIDADES,AGORA)[0]
+    b = dict(a,id='2',evento='Inundações',severidade='Extreme',cidades=['Ubá'])
+    c = dict(a,id='3',evento='Granizo',severidade='Moderate',cidades=['Betim'])
+    v = roteiro_consolidado([a,c,b],consolidar_avisos([a,c,b],AGORA))
+    assert 'inundações' in v['falas'][0]['fala'].lower()
+    cards = [f for f in v['falas'] if f['cena']=='cartaz']
+    assert [f['gravidade'] for f in cards] == ['vermelho','laranja','amarelo']
+    assert [f['quem'] for f in cards] == ['bia','bira','bia']
+    assert all(f['risco'] and f['validade_card'] for f in cards)
+    falas = ' '.join(f['fala'] for f in v['falas'])
+    assert falas.count('dia 30 do 11') == 1
+    assert all(x not in falas.lower() for x in ('por cento','%','recorte','duplicidade','minutos','horas'))
