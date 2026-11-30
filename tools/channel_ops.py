@@ -100,6 +100,73 @@ def normalize_metrics(payload):
     return values
 
 
+def metadados_confirmados(root):
+    """Somente metadados ligados ao ID de mídia; nunca inferir gancho da legenda."""
+    root = Path(root)
+    fontes = [root/"data/editorial_queue.json", root/"data/registro_formatos.json",
+              root/"data/publicacoes.json", root/"data/published.json"]
+    fontes += list((root/"data/instagram").glob("*.json"))
+    encontrados = {}
+    for p in fontes:
+        try:
+            dados = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError, TypeError):
+            continue
+        if isinstance(dados, list):
+            registros = dados
+        elif isinstance(dados, dict) and "media_id" in dados:
+            registros = [dados]
+        elif isinstance(dados, dict):
+            registros = list(dados.values())
+        else:
+            continue
+        for r in registros:
+            if not isinstance(r, dict) or not r.get("media_id") or not isinstance(r.get("retencao"), dict):
+                continue
+            if r.get("status") in ("publishing", "publicando", "unknown", "ready") or r.get("published") is False:
+                continue
+            m = dict(r["retencao"])
+            if not m.get("gancho"):
+                continue
+            m["formato"] = r.get("format") or r.get("formato") or m.get("formato") or "nao_classificado"
+            m["turno"] = m.get("turno") or r.get("turno") or ("noite" if r.get("character") == "bia" else "manha" if r.get("character") == "bira" else "nao_classificado")
+            encontrados[str(r["media_id"])] = m
+    return encontrados
+
+
+def comparar_ganchos(medidas, metadados, agora):
+    """Comparação descritiva semanal, separada por formato, turno e janela."""
+    from statistics import median
+    from collections import defaultdict
+    from math import isfinite
+    grupos = defaultdict(list)
+    for m in medidas:
+        editorial = metadados.get(str(m.get("media_id")))
+        if not editorial:
+            continue
+        try:
+            idade = (agora - datetime.fromisoformat(m["collected_at"])).total_seconds()/3600 + m["age_hours"]
+        except (KeyError, ValueError, TypeError):
+            continue
+        if not 0 <= idade <= 168:
+            continue
+        m["retencao"] = editorial
+        chave = (editorial.get("tema") or "nao_classificado", editorial["formato"], editorial["turno"], m.get("window"))
+        grupos[chave].append(m)
+    linhas = []
+    for (tema, formato, turno, janela), ms in sorted(grupos.items(), key=lambda x: str(x[0])):
+        indicadores = {}
+        for k in ("shares_per_1000_reached", "likes_per_1000_reached", "saved_per_1000_reached", "follows_per_1000_reached", "ig_reels_avg_watch_time", "reels_skip_rate"):
+            valores = [m.get("metrics",{}).get(k) for m in ms]
+            valores = [v for v in valores if isinstance(v,(int,float)) and not isinstance(v,bool) and isfinite(v)]
+            if valores:
+                indicadores[k] = {"mediana": round(median(valores),2), "n":len(valores)}
+        linhas.append({"tema":tema,"formato":formato,"turno":turno,"janela":janela,"amostra":len(ms),
+                       "interpretacao":"amostra pequena" if len(ms)<5 else "comparacao descritiva",
+                       "indicadores":indicadores})
+    return linhas
+
+
 def collect(root, expected, request=_request, now=None):
     root = Path(root); now = now or datetime.now(timezone.utc)
     token = os.environ.get('IG_ACCESS_TOKEN') or os.environ.get('INSTAGRAM_ACCESS_TOKEN')
@@ -156,6 +223,7 @@ def collect(root, expected, request=_request, now=None):
         except Exception as exc:
             errors.append({'media_id':item['id'],'error':type(exc).__name__})
     report.update(status='partial' if errors else 'ok',errors=errors,updated_at=now.isoformat(),account=expected)
+    report['comparacao_semanal_ganchos'] = comparar_ganchos(report['measurements'], metadados_confirmados(root), now)
     atomic_json(path,report)
     return report
 
