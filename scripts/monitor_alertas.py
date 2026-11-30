@@ -81,9 +81,11 @@ def ler_cap(xml, cidades, agora, parametros):
     return alertas
 
 
-def chave(aviso):
+def chave(aviso, revisao=True):
     base = json.dumps([aviso.get('orgao','INMET'), aviso['id'], aviso['tipo'],
                        sorted(aviso['cidades']), aviso.get('severidade')], ensure_ascii=False)
+    if revisao:
+        base += '|municipios-v2'
     return hashlib.sha256(base.encode()).hexdigest()[:24]
 
 
@@ -91,37 +93,55 @@ def roteiro_oficial(aviso):
     inicio = datetime.fromisoformat(aviso['inicio']).astimezone(estado.fuso())
     fim = datetime.fromisoformat(aviso['fim']).astimezone(estado.fuso())
     evento = aviso['evento']
-    cidades = ', '.join(aviso['cidades'])
-    exemplos = ', '.join(aviso['cidades'][:5])
+    locais = aviso['cidades']
+    cidades = ', '.join(locais)
     orgao = aviso.get('orgao', 'INMET')
     niveis = {'Moderate': 'moderado', 'Severe': 'severo', 'Extreme': 'extremo', 'Minor': 'baixo'}
     if orgao == 'INMET':
         niveis = {'Moderate': 'amarelo', 'Severe': 'laranja', 'Extreme': 'vermelho'}
     nivel = niveis.get(aviso.get('severidade'), 'oficial')
     periodo = f"{inicio:%d/%m às %H:%M} até {fim:%d/%m às %H:%M}"
-    orientacao = ('Evite atravessar áreas alagadas e fique longe de encostas instáveis. '
-                  'Em caso de risco, procure um lugar seguro. Ligue cento e noventa e nove para a Defesa Civil '
-                  'ou cento e noventa e três para os bombeiros.')
+    orientacao = ('Não atravesse áreas alagadas. Afaste-se de encostas instáveis. '
+                  'Em emergência, ligue cento e noventa e nove ou cento e noventa e três.')
     if aviso['tipo'] in {'vendaval','granizo','tornado','ciclone'}:
-        orientacao = ('Procure abrigo em uma construção segura, longe de janelas, árvores e postes. '
+        orientacao = ('Procure abrigo seguro, longe de janelas, árvores e postes. '
                       'Em emergência ligue cento e noventa e nove ou cento e noventa e três.')
-    lista = cidades if len(cidades) < 1300 else 'Confira todos os municípios no aviso oficial. Exemplos: ' + exemplos
+    sem_lista = 'O aviso não informa os municípios atingidos. Isso não significa alerta para todas as cidades de Minas Gerais.'
+    grupos = [locais[i:i+3] for i in range(0, len(locais), 3)]
+    abertura = f'Atenção! {orgao} emitiu aviso de {evento.lower()}, nível {nivel}.'
+    if locais:
+        abertura = f'Atenção, {locais[0]}! {orgao} emitiu aviso de {evento.lower()}, nível {nivel}.'
+    falas = [{'cena':'abertura','quem':'bia','fala':abertura}]
+    for i, grupo in enumerate(grupos):
+        falas.append({'cena':'cartaz','quem':'bira' if i % 2 == 0 else 'bia',
+                      'rotulo':f'ÁREAS DO AVISO {i+1}/{len(grupos)}',
+                      'nome':f'RISCO {nivel.upper()}',
+                      **dict(zip(('onde','detalhe','quando'), grupo)),
+                      'lista_municipios':'sim',
+                      'fala':'Municípios no aviso: ' + ', '.join(grupo) + '.'})
+    if not locais:
+        falas.append({'cena':'cartaz','quem':'bira','rotulo':'ABRANGÊNCIA INFORMADA',
+                      'nome':'MINAS GERAIS','onde':'Municípios não detalhados pela fonte',
+                      'fala':sem_lista})
+    falas.extend([
+        {'cena':'alerta','quem':'bia','titulo':evento.upper(),
+         'detalhe':f'Até {fim:%d/%m %H:%M}',
+         'fala':f'O aviso vale até dia {fim.day} do {fim.month}, às {fim.hour} horas e {fim.minute} minutos.'},
+        {'cena':'frase','quem':'bira','fala':orientacao},
+        {'cena':'cta','quem':'bia','chamada':'COMPARTILHE O ALERTA','sub':orgao,
+         'fala':'Compartilhe com quem mora nas áreas afetadas.'}
+    ])
+    lista = cidades if locais else sem_lista
+    prefixo = f'Aviso de {orgao}: {evento}. Nível: {nivel}. Validade: {periodo}. Localidades: '
+    sufixo = f'. {orientacao} Fonte: {aviso["fonte"]} · {estado.arroba()} · Ref. {chave(aviso)}'
+    if len(prefixo + lista + sufixo) > 1900:
+        lista = 'Lista integral nas telas do vídeo e no aviso oficial.'
     return {
-        'tipo': 'alerta', 'apresenta': 'bia', 'validade': aviso['fim'],
-        'titulo': f'ALERTA: {evento.upper()}',
-        'etiquetas': [f'{orgao.upper()} - {nivel.upper()}', f'ATÉ {fim:%d/%m %H:%M}'],
-        'fonte': aviso['fonte'], 'ticker': aviso['cidades'],
-        'falas': [
-            {'cena': 'abertura', 'quem': 'bia', 'fala': f'Atenção, {exemplos}! {orgao} emitiu aviso de {evento.lower()}, nível {nivel}.'},
-            {'cena': 'alerta', 'quem': 'bira', 'titulo': evento.upper(),
-             'detalhe': f'{len(aviso["cidades"])} localidades identificadas',
-             'fala': f'O aviso vale até dia {fim.day} do {fim.month}, às {fim.hour} horas e {fim.minute} minutos. Confira as localidades na tela e na fonte oficial.'},
-            {'cena': 'frase', 'quem': 'bia', 'fala': orientacao},
-            {'cena': 'cta', 'quem': 'bira', 'chamada': 'COMPARTILHE O ALERTA', 'sub': orgao,
-             'fala': 'Envie este aviso a quem mora nas áreas afetadas e acompanhe as orientações oficiais.'},
-        ],
-        'legenda': f'Aviso de {orgao}: {evento}. Nível: {nivel}. Validade: {periodo}. Localidades: {lista}. '
-                   f'{orientacao} Fonte: {aviso["fonte"]} · {estado.arroba()} · Ref. {chave(aviso)}',
+        'tipo':'alerta','apresenta':'bia','validade':aviso['fim'],
+        'titulo':f'ALERTA: {evento.upper()}',
+        'etiquetas':[f'{orgao.upper()} - {nivel.upper()}',f'ATÉ {fim:%d/%m %H:%M}'],
+        'fonte':aviso['fonte'],'ticker':locais or ['Municípios não informados pela fonte'],
+        'falas':falas,'legenda':prefixo+lista+sufixo,
     }
 
 
@@ -169,12 +189,18 @@ def main():
     tags = set()
     if os.environ.get('GITHUB_ACTIONS') == 'true':
         tags = set(subprocess.check_output(['git','tag','--list','alerta-mg-*'], text=True).splitlines())
-    elegiveis = [a for a in alertas if not all(f'alerta-mg-{chave(a)}-{k}' in tags for k in ('reel','story'))]
+    reemitir = os.environ.get('REEMITIR_MUNICIPIOS') == 'true'
+    def concluido(a):
+        novo = all(f'alerta-mg-{chave(a)}-{k}' in tags for k in ('reel','story'))
+        antigo = all(f'alerta-mg-{chave(a, False)}-{k}' in tags for k in ('reel','story'))
+        return novo or (antigo and not reemitir)
+    elegiveis = [a for a in alertas if not concluido(a)]
     if not elegiveis:
         print('Avisos já processados; nenhuma nova publicação.')
         return
     selecionado = min(elegiveis, key=lambda a: (
         -{'Extreme':3,'Severe':2,'Moderate':1}.get(a.get('severidade'),0),
+        -bool(a['cidades']),
         -int(datetime.fromisoformat(a.get('emitido',a['inicio'])).timestamp())))
     roteiro.write_text(yaml.safe_dump(roteiro_oficial(selecionado), allow_unicode=True, sort_keys=False), encoding='utf-8')
     saida.with_name('alerta_selecionado.json').write_text(json.dumps(
