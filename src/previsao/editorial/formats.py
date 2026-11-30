@@ -53,75 +53,67 @@ def abertura_chuva_24h(bloco, quando):
                   destaque_local=True, alerta_chuva_24h=True, localidades=ordem)
 
 
-def gancho_rotativo(locs, data, quando, *, ancora=None, canal=""):
-    """Gancho de retenção por edição, com fatos validados e sem alarmismo."""
-    from datetime import date, timedelta
+def gancho_info(locs, data, quando, *, ancora=None, canal=""):
+    """Seleciona fatos por impacto; calendário só varia alternativas igualmente úteis."""
+    from datetime import date
     from math import isfinite
-    def num(x):
-        return isinstance(x, (int, float)) and not isinstance(x, bool) and isfinite(x)
-    def valor(c, *keys):
-        return next((c[k] for k in keys if num(c.get(k))), None)
+    def v(c, *keys):
+        return next((c[k] for k in keys if isinstance(c.get(k), (int, float))
+                     and not isinstance(c[k], bool) and isfinite(c[k])), None)
     def nome(c):
         return c.get("name") or c.get("nome") or c.get("point")
-    validos = [c for c in locs if nome(c) and valor(c, "max_c", "max") is not None]
-    if not validos:
-        return "Confira a previsão " + quando + "."
+    def fmt(x):
+        return f"{x:g}".replace(".", ",")
     try:
-        dia = date.fromisoformat(str(data)[:10])
-    except (ValueError, TypeError):
-        dia = date.today()
-    noite = quando == "amanhã"
-    # Referência editorial de novembro: preservar a abertura simples da noite.
-    # Alertas meteorológicos graves continuam prioritários nos chamadores.
-    if noite:
-        return "Amanhã, o tempo em Minas Gerais fica assim."
+        slot = date.fromisoformat(str(data)[:10]).toordinal() + int(quando == "amanhã")
+    except (TypeError, ValueError):
+        slot = 0
+    fatos = []
+    def add(score, c, texto, numero, tema, sub):
+        fatos.append((score, c is ancora, {"fala": texto, "numero": numero,
+                      "tema": tema, "sub": sub, "local": nome(c)}))
+    for c in locs:
+        n = nome(c)
+        if not n:
+            continue
+        mx, mn = v(c, "max_c", "max"), v(c, "min_c", "min")
+        mm = v(c, "rain_mm", "chuva_mm")
+        prob = v(c, "rain_probability_pct", "rain_pct", "prob_chuva")
+        raj = v(c, "wind_gust_max_kmh", "gust_kmh", "wind_gust_kmh", "rajada_kmh")
+        um = v(c, "relative_humidity_min", "humidity_min_pct", "relative_humidity_min_pct", "umidade_min")
+        # Em SP, volume de chuva comum permanece no final; risco tem prioridade.
+        if mm is not None and mm >= 50:
+            add(95, c, f"{n}: até {fmt(mm)} milímetros de chuva {quando}.", f"{fmt(mm)} mm", "chuva", "GRANDE VOLUME DE CHUVA")
+        if raj is not None and raj >= 60 and canal != "sp":
+            add(90, c, f"{n}: rajadas de até {fmt(raj)} quilômetros por hora {quando}.", f"{fmt(raj)} km/h", "vento", "RAJADAS PREVISTAS")
+        if mm is not None and 10 < mm < 50 and canal != "sp":
+            add(78, c, f"{n}: previsão de {fmt(mm)} milímetros de chuva {quando}.", f"{fmt(mm)} mm", "chuva", "CHUVA PREVISTA")
+        if prob is not None and 70 <= prob <= 100 and canal != "sp":
+            add(70, c, f"{n}: {fmt(prob)} por cento de chance de chuva {quando}.", f"{fmt(prob)}%", "chuva", "CHANCE DE CHUVA")
+        if um is not None and 0 <= um <= 30 and canal != "sp":
+            add(80, c, f"{n}: umidade pode cair a {fmt(um)} por cento {quando}.", f"{fmt(um)}%", "umidade", "UMIDADE MÍNIMA")
+        if mx is not None and mx >= 35:
+            add(75, c, f"{n}: máxima de {round(mx)} graus {quando}.", f"{round(mx)}°", "calor", "CALOR PREVISTO")
+        if mn is not None and mn <= 8:
+            add(76, c, f"{n}: mínima de {round(mn)} graus {quando}.", f"{round(mn)}°", "frio", "MÍNIMA PREVISTA")
+        if mx is not None and mn is not None and mx - mn >= 12:
+            add(65, c, f"{n}: de {round(mn)} a {round(mx)} graus {quando}.", f"{round(mx)}°", "temperatura", "MÁXIMA PREVISTA")
+        if mx is not None:
+            frases = (f"{n}: máxima de {round(mx)} graus {quando}.",
+                      f"{n}, prepare-se para {round(mx)} graus {quando}.",
+                      f"Vai sair em {n}? Máxima de {round(mx)} graus {quando}.",
+                      f"{n}: até {round(mx)} graus {quando}.")
+            add(40, c, frases[slot % len(frases)], f"{round(mx)}°", "temperatura", "MÁXIMA PREVISTA")
+    if not fatos:
+        return {"fala": f"Confira a previsão {quando}.", "tema": "tempo", "numero": "", "sub": "", "local": ""}
+    melhor = max(f[0] for f in fatos)
+    empatados = [f for f in fatos if f[0] == melhor]
+    preferidos = [f for f in empatados if f[1]]
+    return (preferidos or empatados)[slot % len(preferidos or empatados)][2]
 
-    pub = dia - timedelta(days=int(noite))
-    fase = sum(ord(ch) for ch in canal) % 12
-    slot = pub.toordinal() * 2 + int(noite) + fase
-    c = ancora if ancora in validos else validos[(slot // 2 + int(noite)) % len(validos)]
-    n = nome(c)
-    mx = round(valor(c, "max_c", "max"))
-    mn0 = valor(c, "min_c", "min")
-    mn = round(mn0) if mn0 is not None else None
-    outros = [x for x in validos if nome(x) != n]
-    outro = max(outros, key=lambda x: abs(valor(x, "max_c", "max") - mx), default=None)
-    dif = round(valor(outro, "max_c", "max")) if outro else mx
-    fato = f"{n}: {mx} graus {quando}."
-    faixa = f"{n}: de {mn} a {mx} graus {quando}." if mn is not None else fato
-    # 12 famílias: identificação, curiosidade, antecipação, contraste,
-    # proteção, urgência, surpresa, pergunta, comparação, benefício,
-    # informação específica e expectativa. Condições especiais têm gate.
-    familias = {
-        0: (f"Mora em {n}? {mx} graus {quando}.", f"Alô, {n}! Máxima de {mx} graus {quando}.", fato, f"{n}, sua máxima: {mx} graus {quando}."),
-        1: (f"Quanto vai fazer em {n}? {mx} graus {quando}.", f"{n}: sabe qual a máxima {quando}? {mx} graus.", f"{fato} E na sua cidade?", f"{n}: como fica {quando}? {mx} graus."),
-        2: (f"Planeje {quando}: {faixa}", f"Já se programe: {faixa}", f"Para {quando}, {faixa}", f"Antecipe seus planos: {fato}"),
-        4: (f"Antes de sair, {fato}", f"Vai sair em {n}? {mx} graus {quando}.", f"Prepare-se: {faixa}", f"De olho na temperatura: {fato}"),
-        7: (f"Vai fazer calor em {n}? {mx} graus {quando}.", f"Casaco ou roupa leve? {faixa}", f"Vai sair {quando}? {faixa}", f"Como se vestir em {n}? {faixa}"),
-        8: (f"Compare as temperaturas: {fato}", f"Veja os números: {fato}", f"De cidade em cidade: {fato}", f"Compare com a sua rotina: {faixa}"),
-        9: (f"Organize seu dia: {faixa}", f"Para planejar a rotina: {fato}", f"Seu dia em {n}: {mx} graus {quando}.", f"Programe sua saída: {fato}"),
-        10: (fato, f"Máxima de {mx} graus em {n} {quando}.", faixa, f"{quando.capitalize()}, {n} pode chegar a {mx} graus."),
-        11: (f"{fato} E as demais cidades?", f"{fato} Veja as outras temperaturas.", f"Começando por {n}: {mx} graus {quando}.", f"Primeiro, {fato}"),
-    }
-    if mn is not None and mx - mn >= 7:
-        familias[3] = (f"De {mn} a {mx} graus em {n} {quando}.", f"{n}: mínima de {mn}, máxima de {mx} {quando}.", faixa, f"Do mínimo de {mn} ao máximo de {mx} graus em {n} {quando}.")
-    if outro and abs(dif - mx) >= 4:
-        familias[6] = (f"{n}: {mx} graus. {nome(outro)}: {dif} {quando}.", f"Olha a diferença {quando}: {n}, {mx}; {nome(outro)}, {dif} graus.", f"Temperaturas bem diferentes: {n}, {mx}; {nome(outro)}, {dif} graus {quando}.", f"{n} e {nome(outro)}: {mx} e {dif} graus {quando}.")
-        familias[8] = familias[6][::-1]
-    rajada = valor(c, "wind_gust_max_kmh", "gust_kmh", "wind_gust_kmh", "rajada_kmh")
-    if rajada is not None and rajada >= 60:
-        familias[5] = (f"Atenção em {n}: rajadas fortes {quando}.", f"Vento forte previsto em {n} {quando}.", f"{n}: cuidado com as rajadas {quando}.", f"De olho no vento forte em {n} {quando}.")
-    elif mx >= 38:
-        familias[5] = (f"Atenção em {n}: máxima de {mx} graus {quando}.", f"{n}: calor intenso, {mx} graus {quando}.", f"Cuidado com o calor em {n}: {mx} graus {quando}.", f"{mx} graus previstos em {n} {quando}: cuide-se.")
-    # Se um fenômeno não existe, mantém a alternância sem fabricar o fato.
-    k = slot % 12
-    fallback = {3: 9, 5: 11, 6: 0}
-    k = k if k in familias else fallback.get(k, 10)
-    frase = familias[k][(slot // 12) % 4]
-    # Mantém a abertura curta mesmo com nomes compostos.
-    if len(frase.split()) > 12:
-        frase = fato
-    return frase
+
+def gancho_rotativo(locs, data, quando, *, ancora=None, canal=""):
+    return gancho_info(locs, data, quando, ancora=ancora, canal=canal)["fala"]
 
 
 def engajamento_rotativo(data, quando, local="", canal=""):
