@@ -49,3 +49,36 @@ def test_roteiro_exibe_todos_municipios_em_cartazes():
     aviso['cidades'] = []
     r = roteiro_oficial(aviso)
     assert 'não informa os municípios' in r['legenda']
+
+
+def test_consolidado_deduplica_e_separa_futuro():
+    from scripts.monitor_alertas import consolidar_avisos, roteiro_consolidado, chave_boletim
+    a = ler_idap(CAP,CIDADES,AGORA)[0]
+    b = dict(a,id='2',orgao='INMET',evento='Tempestade',severidade='Extreme',cidades=['Juiz de Fora','Ubá'])
+    c = dict(a,id='3',inicio='2026-11-30T00:00:00-03:00',cidades=['Ubá','Betim'])
+    vencido = dict(a,id='4',fim='2026-11-29T18:30:00-03:00',cidades=['Contagem'])
+    r = consolidar_avisos([a,b,c,vencido],AGORA)
+    assert r['vigentes'] == ['Juiz de Fora','Ubá']
+    assert r['futuros'] == ['Betim','Ubá']
+    assert len(r['grupos']) == 3
+    assert r['grupos'][0]['severidade'] == 'Extreme'
+    video = roteiro_consolidado([a,b,c],r)
+    falas = ' '.join(f['fala'] for f in video['falas'])
+    assert all(n in falas for n in ('Juiz de Fora','Ubá','Betim'))
+    assert '2 dos 853' in falas
+    assert chave_boletim([a,b,c],r) == chave_boletim([c,b,a],r)
+
+
+def test_consolidado_muitos_municipios_resumo_e_extremo():
+    from scripts.monitor_alertas import consolidar_avisos, roteiro_consolidado
+    a = ler_idap(CAP,CIDADES,AGORA)[0]
+    b = dict(a,id='2',orgao='INMET',severidade='Moderate',cidades=[f'Municipio {i}' for i in range(533)]+['Juiz de Fora'])
+    c = dict(a,id='3',severidade='Extreme',evento='Inundações',cidades=['Juiz de Fora'])
+    r = consolidar_avisos([a,b,c],AGORA)
+    assert len(r['vigentes']) == 534
+    video = roteiro_consolidado([a,b,c],r)
+    falas = ' '.join(f['fala'] for f in video['falas'])
+    assert '534 dos 853' in falas and '62,6 por cento' in falas
+    assert 'Juiz de Fora' in falas
+    assert 'Municipio 532' not in falas
+    assert len(video['falas']) < 20
