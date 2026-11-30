@@ -129,6 +129,28 @@ def collect(root, expected, request=_request, now=None):
         try:
             raw=request(base,item['id']+'/insights',token,{'metric':'reach,shares,saved,likes,comments'})
             metrics=normalize_metrics(raw)
+            # Métricas opcionais são consultadas isoladamente: uma métrica
+            # indisponível nunca invalida alcance/curtidas/compartilhamentos.
+            opcionais = ("views", "follows")
+            if item.get("media_type") == "VIDEO":
+                opcionais += ("ig_reels_avg_watch_time", "ig_reels_video_view_total_time", "reels_skip_rate")
+            indisponiveis = []
+            for nome in opcionais:
+                try:
+                    dado = request(base,item["id"]+"/insights",token,{"metric":nome})
+                    valor = normalize_metrics(dado).get(nome)
+                    metrics[nome] = valor
+                    if valor is None:
+                        indisponiveis.append(nome)
+                except Exception:
+                    metrics[nome] = None
+                    indisponiveis.append(nome)
+            reach = metrics.get("reach")
+            for nome in ("likes", "follows", "saved"):
+                valor = metrics.get(nome)
+                metrics[nome+"_per_1000_reached"] = round(valor/reach*1000,2) if reach and valor is not None else None
+            # Não estimar retenção de 3s a partir do tempo médio.
+            metrics["optional_unavailable"] = indisponiveis
             report['measurements'].append({'media_id':item['id'],'window':window,'age_hours':round(age,2),
                 'collected_at':now.isoformat(),'metrics':metrics})
         except Exception as exc:
