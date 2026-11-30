@@ -277,8 +277,77 @@ def _lugar(b):
     return m.group(1) if m else ""
 
 
+def tema_visual(b):
+    d = b.get("dados") or {}
+    if d.get("tema"):
+        return d["tema"]
+    txt = (" ".join(str(d.get(k, "")) for k in ("sub", "titulo", "detalhe")) + " " + b.get("legenda", b.get("fala", ""))).lower()
+    if "sem chuva" in txt or "não há chuva" in txt:
+        return "seco"
+    if "granizo" in txt or "temporal" in txt or "trovoada" in txt:
+        return "temporal"
+    if "rajada" in txt or "vento" in txt or "km/h" in txt:
+        return "vento"
+    if "umidade" in txt:
+        return "umidade"
+    if "chuva" in txt or "milímetro" in txt or " mm" in txt:
+        return "chuva"
+    if "frio" in txt or "mínima" in txt:
+        return "frio"
+    if "calor" in txt or "máxima" in txt:
+        return "calor"
+    if "graus" in txt or "temperatura" in txt:
+        return "temperatura"
+    if "sol" in txt or "tempo firme" in txt:
+        return "sol"
+    if "nublado" in txt or "nuvens" in txt:
+        return "nublado"
+    return "tempo"
+
+
+def icone_tempo(tema, tamanho=200):
+    # SVG vetorial local: não depende de emojis, fontes ou serviços externos.
+    nuvem = '<path d="M25 60 Q13 47 30 38 Q35 18 56 28 Q72 10 84 33 Q105 32 103 53 Q101 65 87 65 H35 Q25 65 25 60Z" fill="#dbeafe" stroke="#10263b" stroke-width="4"/>'
+    sol = '<g stroke="#facc15" stroke-width="5" stroke-linecap="round"><path d="M60 4v12M60 104v12M4 60h12M104 60h12M20 20l9 9M91 91l9 9M20 100l9-9M91 29l9-9"/></g><circle cx="60" cy="60" r="29" fill="#facc15" stroke="#f59e0b" stroke-width="4"/>'
+    term = '<rect x="49" y="12" width="22" height="71" rx="11" fill="white" stroke="#10263b" stroke-width="4"/><circle cx="60" cy="90" r="20" fill="{cor}" stroke="#10263b" stroke-width="4"/><path d="M60 32V91" stroke="{cor}" stroke-width="11" stroke-linecap="round"/><path d="M77 25h10M77 43h10M77 61h10" stroke="white" stroke-width="4" stroke-linecap="round"/>'
+    if tema in ("chuva", "temporal"):
+        desenho = nuvem + '<g class="nu-gotas" stroke="#60a5fa" stroke-width="6" stroke-linecap="round"><path d="M35 78l-7 16M57 78l-7 16M82 78l-7 16M100 78l-7 16"/></g>'
+        if tema == "temporal":
+            desenho += '<path d="M61 63L48 87h15L51 111l30-34H65l12-14Z" fill="#facc15" stroke="#10263b" stroke-width="2"/>'
+    elif tema == "vento":
+        desenho = '<g fill="none" stroke="#93c5fd" stroke-width="7" stroke-linecap="round"><path d="M10 37H83q23 0 16-15q-7-12-20-3M10 60h98M10 82h62q22 0 16 15q-7 12-20 4"/></g>'
+    elif tema == "umidade":
+        desenho = '<path d="M60 8Q25 48 25 73a35 35 0 0 0 70 0Q95 48 60 8Z" fill="#60a5fa" stroke="#dbeafe" stroke-width="4"/><g stroke="white" stroke-width="5"><path d="M45 83l30-30"/><circle cx="47" cy="57" r="7" fill="none"/><circle cx="73" cy="81" r="7" fill="none"/></g>'
+    elif tema in ("temperatura", "calor", "frio"):
+        desenho = term.format(cor="#60a5fa" if tema == "frio" else "#ef4444" if tema == "calor" else "#f59e0b")
+    elif tema == "sol":
+        desenho = sol
+    elif tema == "seco":
+        desenho = nuvem + '<path d="M30 105L92 73" stroke="#facc15" stroke-width="7" stroke-linecap="round"/>'
+    else:
+        desenho = nuvem
+    return f'<svg viewBox="0 0 120 120" width="{tamanho}" height="{tamanho}" style="vertical-align:middle" aria-hidden="true">{desenho}</svg>'
+
+
+def icone_local(c):
+    from math import isfinite
+    mm = c.get("chuva_mm", c.get("rain_mm"))
+    prob = c.get("prob_chuva", c.get("rain_probability_pct"))
+    nuvens = c.get("nuvens", c.get("cloud_cover_pct"))
+    def valido(v):
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and isfinite(v)
+    if (valido(mm) and mm >= 1) or (valido(prob) and prob >= 60):
+        tema = "chuva"
+    elif valido(nuvens):
+        tema = "sol" if nuvens < 25 else "nublado"
+    else:
+        tema = "temperatura"
+    return icone_tempo(tema, 38)
+
+
 def cena_abertura(p, cena, bat):
-    titulo = TITULOS.get(p["formato"], estado.marca())
+    b = bat[cena["batidas"][0]]
+    titulo = b.get("legenda", b.get("fala", "")).rstrip(".").upper()
     palavras = "".join(f'<span class="ab-w">{esc(w)}</span> ' for w in titulo.split())
     quando = "AMANHÃ" if p["formato"] == "amanha_no_estado" else "HOJE"
     from datetime import date
@@ -288,8 +357,8 @@ def cena_abertura(p, cena, bat):
  <div class="ab-kicker"><span class="tag tag-red">{esc("PREVISÃO DAS " + str(int(p["hora"].split(":")[0])) + "H")}</span>
   <span class="tag tag-yel">{quando} · {d.day:02d} {meses[d.month - 1]}</span></div>
  <div class="ab-placa"></div>
- <div class="ab-titulo" data-layout-allow-overlap="true" style="font-size: {tamanho_titulo(titulo)}px">{palavras}</div>
- <div class="ab-mascote">{nuvem_rj_svg(240)}</div>'''
+ <div class="ab-titulo" data-layout-allow-overlap="true" style="font-size: {min(82, max(42, 4000 // max(1, len(titulo))))}px">{palavras}</div>
+ <div class="ab-mascote">{icone_tempo(tema_visual(b), 170)}</div>'''
     return _scene(cena, p, CEUS.get(p["ceu"], CEUS["sol"])[0], miolo)
 
 
@@ -297,7 +366,7 @@ def cena_numero(p, cena, bat):
     b = bat[cena["batidas"][0]]
     d = b["dados"]
     num = str(d.get("numero", ""))
-    digitos = "".join(ch for ch in num if ch.isdigit() or ch in ",.")
+    digitos = "".join(ch for ch in num if ch.isdigit() or ch in ",.-")
     sufixo = num[len(digitos):] if num.startswith(digitos) else ""
     chuva = "%" in sufixo or "CHUVA" in d.get("sub", "").upper()
     sid = cena["id"]
@@ -319,7 +388,8 @@ def cena_numero(p, cena, bat):
                  '<circle cx="0" cy="44" r="28" fill="#d63a2f" stroke="#10202e" stroke-width="7"/>'
                  '<rect x="-7" y="-20" width="14" height="60" fill="#d63a2f"/></svg>')
         bg = "#1f6fb0"
-    lugar = _lugar(b)
+    icone = icone_tempo(tema_visual(b), 250)
+    lugar = d.get("local") or _lugar(b)
     carimbo = (f'<div class="nu-carimbo" data-layout-allow-overlap="true"><span>{esc(lugar.upper())}</span></div>'
                if lugar else "")
     miolo = f'''{paisagem(p["ceu"], "n" + sid, com_sol=False)}
@@ -358,7 +428,7 @@ def cena_quadro(p, cena, bat):
         if minas:
             linhas.append(f"""
   <div class="qd-linha qd-mg" data-qa-bounds="true">
-   <div class="qd-cidade">{esc(c["nome"].upper())}</div>
+   <div class="qd-cidade">{icone_local(c)} {esc(c["nome"].upper())}</div>
    <span class="qd-rain-volume">{metric(c, 'chuva_mm', ' mm', 1)}</span>
    <span class="qd-min">{metric(c, 'min', '°')}</span>
    <span class="qd-max">{metric(c, 'max', '°')}</span>
@@ -367,7 +437,7 @@ def cena_quadro(p, cena, bat):
         linhas.append(f'''
   <div class="qd-linha">
    <div class="qd-barra"></div>
-   <div class="qd-main"><div class="qd-cidade">{esc(c["nome"].upper())}</div>
+   <div class="qd-main"><div class="qd-cidade">{icone_local(c)} {esc(c["nome"].upper())}</div>
    <div class="qd-cels"><span class="qd-min">{metric(c, "min", "°")}</span><span class="qd-max">{metric(c, "max", "°")}</span></div></div>
    <div class="qd-metrics">{metricas(c)}</div>
   </div>''')
@@ -687,37 +757,20 @@ html, body {{ width: 1080px; height: 1920px; overflow: hidden; background: {NAVY
     var id = c.id;
     // 2) ABERTURA — headline-slam do título, palavra por palavra
     if (c.tipo === "abertura") {{
-      tl.fromTo(qa(id, ".tag"), {{ yPercent: -140, opacity: 0 }}, {{ yPercent: 0, opacity: 1, duration: 0.35, stagger: 0.08, ease: "back.out(2)" }}, c.ini + 0.02);
-      tl.fromTo(q(id, ".ab-placa"), {{ scaleY: 0, transformOrigin: "50% 50%" }}, {{ scaleY: 1, duration: 0.3, ease: "power3.out" }}, c.ini);
-      tl.fromTo(qa(id, ".ab-w"), {{ scale: 2.6, opacity: 0 }}, {{ scale: 1, opacity: 1, duration: 0.28, stagger: 0.1, ease: "power4.in" }}, c.ini + 0.02);
-      var nW = qa(id, ".ab-w").length;
-      var tImp = c.ini + 0.02 + 0.28 + 0.1 * (nW - 1);
-      shake(q(id, ".ab-titulo"), tImp, 3);
-      tl.to("#flash", {{ opacity: 0.45, duration: 0.04 }}, tImp);
-      tl.to("#flash", {{ opacity: 0, duration: 0.25 }}, tImp + 0.04);
-      tl.fromTo(q(id, ".ab-mascote"), {{ y: 160, opacity: 0, rotation: -12 }}, {{ y: 0, opacity: 1, rotation: 0, duration: 0.5, ease: "back.out(2)" }}, tImp + 0.1);
-      tl.fromTo(q(id, ".ab-mascote"), {{ y: 0 }}, {{ y: -16, duration: 0.6, repeat: Math.max(1, Math.floor((c.fim - tImp) / 0.6)), yoyo: true, ease: "sine.inOut", immediateRender: false }}, tImp + 0.6);
+      // Informação e ícone visíveis no primeiro quadro, sem vinheta.
+      tl.set(qa(id, ".tag, .ab-w, .ab-placa, .ab-mascote"), {{ opacity: 1, scale: 1 }}, c.ini);
     }}
     // 3) NÚMERO — count-up + headline-slam + camera-shake + carimbo do lugar
     if (c.tipo === "numero") {{
       var dig = q(id, ".nu-dig");
-      var alvo = parseInt(dig.getAttribute("data-alvo"), 10) || 0;
-      tl.fromTo(q(id, ".nu-icone"), {{ scale: 0.3, rotation: -40, opacity: 0 }}, {{ scale: 1, rotation: 0, opacity: 1, duration: 0.5, ease: "back.out(1.8)" }}, c.ini + 0.02);
-      tl.fromTo(q(id, ".nu-rot"), {{ y: 30, opacity: 0 }}, {{ y: 0, opacity: 1, duration: 0.3 }}, c.ini + 0.12);
-      tl.fromTo(q(id, ".nu-val"), {{ scale: 2.4, opacity: 0 }}, {{ scale: 1, opacity: 1, duration: 0.4, ease: "power4.in" }}, c.ini + 0.15);
-      for (var n = 0; n <= 16; n++) tl.set(dig, {{ textContent: String(Math.round(alvo * n / 16)) }}, c.ini + 0.15 + 0.6 * n / 16);
-      shake(q(id, ".nu-val"), c.ini + 0.55, 3);
-      tl.to("#flash", {{ opacity: 0.4, duration: 0.04 }}, c.ini + 0.55);
-      tl.to("#flash", {{ opacity: 0, duration: 0.25 }}, c.ini + 0.59);
+      tl.set(dig, {{ textContent: dig.getAttribute("data-alvo") }}, c.ini);
       var raios = q(id, ".nu-raios");
       if (raios) tl.fromTo(raios, {{ rotation: 0, svgOrigin: "0 0" }}, {{ rotation: 60, duration: c.fim - c.ini, ease: "none" }}, c.ini);
       var gotas = q(id, ".nu-gotas");
       if (gotas) tl.fromTo(gotas, {{ y: -10 }}, {{ y: 14, duration: 0.25, repeat: Math.max(1, Math.floor((c.fim - c.ini) / 0.25)), yoyo: true, ease: "sine.inOut" }}, c.ini);
       var car = q(id, ".nu-carimbo");
       if (car) {{
-        var tCar = c.ini + Math.min(1.4, (c.fim - c.ini) * 0.45);
-        tl.fromTo(car.querySelector("span"), {{ scale: 3, rotation: -18, opacity: 0 }}, {{ scale: 1, rotation: -5, opacity: 1, duration: 0.28, ease: "power4.in" }}, tCar);
-        shake(car, tCar + 0.28, 3);
+        tl.set(car.querySelector("span"), {{ opacity: 1 }}, c.ini);
       }}
     }}
     // 4) QUADRO — split-flap (Solari) das cinco regiões + destaque da falada
