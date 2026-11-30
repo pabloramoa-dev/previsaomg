@@ -11,6 +11,6 @@ thresholds:
     reel_min: 14
     priority_min: 19
   severe_weather:
-    official_source_required: INMET
+    official_source_required: INMET ou Defesa Civil
     next_hours: 24
     accepted_events: [tempestade, granizo, vendaval, chuva_intensa, ciclone]

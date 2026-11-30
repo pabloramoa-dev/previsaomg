@@ -1,6 +1,11 @@
 """Monitora avisos CAP oficiais com interseção pelos códigos de municípios."""
 from datetime import datetime, timedelta
 import json
+import hashlib
+import os
+import subprocess
+import sys
+from scripts.alertas_idap import coletar_idap, IDAP
 from pathlib import Path
 import re
 import unicodedata
@@ -71,8 +76,15 @@ def ler_cap(xml, cidades, agora, parametros):
         if locais and re.fullmatch(r'https://avisos\.inmet\.gov\.br/\d+/?', fonte):
             alertas.append(dict(id=identificador, tipo=tipo, evento=evento, cidades=locais,
                                 inicio=inicio.isoformat(), fim=fim.isoformat(), fonte=fonte,
-                                severidade=campo(info, 'severity')))
+                                severidade=campo(info, 'severity'), orgao='INMET',
+                                instrucoes=campo(info, 'instruction')))
     return alertas
+
+
+def chave(aviso):
+    base = json.dumps([aviso.get('orgao','INMET'), aviso['id'], aviso['tipo'],
+                       sorted(aviso['cidades']), aviso.get('severidade')], ensure_ascii=False)
+    return hashlib.sha256(base.encode()).hexdigest()[:24]
 
 
 def roteiro_oficial(aviso):
@@ -80,26 +92,36 @@ def roteiro_oficial(aviso):
     fim = datetime.fromisoformat(aviso['fim']).astimezone(estado.fuso())
     evento = aviso['evento']
     cidades = ', '.join(aviso['cidades'])
-    exemplos = ', '.join(aviso['cidades'][:4])
-    nivel = {'Moderate': 'amarelo', 'Severe': 'laranja', 'Extreme': 'vermelho'}.get(aviso.get('severidade'), 'oficial')
-    lista = cidades if len(cidades) < 1600 else 'Veja a lista completa no aviso oficial'
+    exemplos = ', '.join(aviso['cidades'][:5])
+    orgao = aviso.get('orgao', 'INMET')
+    niveis = {'Moderate': 'moderado', 'Severe': 'severo', 'Extreme': 'extremo', 'Minor': 'baixo'}
+    if orgao == 'INMET':
+        niveis = {'Moderate': 'amarelo', 'Severe': 'laranja', 'Extreme': 'vermelho'}
+    nivel = niveis.get(aviso.get('severidade'), 'oficial')
     periodo = f"{inicio:%d/%m às %H:%M} até {fim:%d/%m às %H:%M}"
+    orientacao = ('Evite atravessar áreas alagadas e fique longe de encostas instáveis. '
+                  'Em caso de risco, procure um lugar seguro. Ligue cento e noventa e nove para a Defesa Civil '
+                  'ou cento e noventa e três para os bombeiros.')
+    if aviso['tipo'] in {'vendaval','granizo','tornado','ciclone'}:
+        orientacao = ('Procure abrigo em uma construção segura, longe de janelas, árvores e postes. '
+                      'Em emergência ligue cento e noventa e nove ou cento e noventa e três.')
+    lista = cidades if len(cidades) < 1300 else 'Confira todos os municípios no aviso oficial. Exemplos: ' + exemplos
     return {
         'tipo': 'alerta', 'apresenta': 'bia', 'validade': aviso['fim'],
-        'titulo': f'AVISO DE {evento.upper()}',
-        'etiquetas': ['AVISO OFICIAL DO INMET', f'ATÉ {fim:%d/%m %H:%M}'],
-        'fonte': aviso['fonte'],
-        'ticker': aviso['cidades'],
+        'titulo': f'ALERTA: {evento.upper()}',
+        'etiquetas': [f'{orgao.upper()} - {nivel.upper()}', f'ATÉ {fim:%d/%m %H:%M}'],
+        'fonte': aviso['fonte'], 'ticker': aviso['cidades'],
         'falas': [
-            {'cena': 'abertura', 'fala': f'O Inmet emitiu um aviso de {evento.lower()} em Minas Gerais. Aviso {nivel}. Entre as localidades atingidas: {exemplos}.'},
-            {'cena': 'alerta', 'titulo': evento.upper(),
-             'detalhe': f'{len(aviso["cidades"])} municípios sob aviso',
-             'fala': f'O aviso é válido de {periodo}. Veja os municípios no rodapé e confirme os detalhes na fonte oficial.'},
-            {'cena': 'cta', 'chamada': 'CONFIRA O AVISO OFICIAL', 'sub': 'INMET',
-             'fala': 'Consulte o aviso do Inmet para acompanhar a atualização e as orientações para a sua cidade.'},
+            {'cena': 'abertura', 'quem': 'bia', 'fala': f'Atenção, {exemplos}! {orgao} emitiu aviso de {evento.lower()}, nível {nivel}.'},
+            {'cena': 'alerta', 'quem': 'bira', 'titulo': evento.upper(),
+             'detalhe': f'{len(aviso["cidades"])} localidades identificadas',
+             'fala': f'O aviso vale até dia {fim.day} do {fim.month}, às {fim.hour} horas e {fim.minute} minutos. Confira as localidades na tela e na fonte oficial.'},
+            {'cena': 'frase', 'quem': 'bia', 'fala': orientacao},
+            {'cena': 'cta', 'quem': 'bira', 'chamada': 'COMPARTILHE O ALERTA', 'sub': orgao,
+             'fala': 'Envie este aviso a quem mora nas áreas afetadas e acompanhe as orientações oficiais.'},
         ],
-        'legenda': f'Aviso do INMET: {evento}. Validade: {periodo}. Municípios sob aviso: {lista}. '
-                   f'Fonte: {aviso["fonte"]} · {estado.arroba()}',
+        'legenda': f'Aviso de {orgao}: {evento}. Nível: {nivel}. Validade: {periodo}. Localidades: {lista}. '
+                   f'{orientacao} Fonte: {aviso["fonte"]} · {estado.arroba()} · Ref. {chave(aviso)}',
     }
 
 
@@ -107,27 +129,57 @@ def main():
     agora = datetime.now(estado.fuso())
     cidades = {str(loc['ibge']): loc['name'] for loc in config.locations_by_tier(2)}
     parametros = config.load_thresholds()['severe_weather']
-    ativos = consultar('/avisos/ativos').json()
-    if any(not isinstance(ativos.get(dia), list) for dia in ('hoje', 'futuro')):
-        raise RuntimeError('Janelas da API do INMET ausentes')
-    ids = {str(item['id']) for item in ativos['hoje'] + ativos['futuro']
-           if codigos(item['municipios'])}
-    alertas = []
-    for identificador in sorted(ids):
-        if not identificador.isdecimal():
-            raise ValueError('Identificador INMET inválido')
-        xml = consultar('/avisos/rss/' + identificador).content
-        alertas.extend(ler_cap(xml, cidades, agora, parametros))
+    alertas, fontes = [], {}
+    try:
+        ativos = consultar('/avisos/ativos').json()
+        if any(not isinstance(ativos.get(dia), list) for dia in ('hoje', 'futuro')):
+            raise RuntimeError('Janelas da API do INMET ausentes')
+        ids = {str(item['id']) for item in ativos['hoje'] + ativos['futuro']
+               if codigos(item['municipios'])}
+        falhas = 0
+        for identificador in sorted(ids):
+            try:
+                if not identificador.isdecimal():
+                    raise ValueError('Identificador INMET inválido')
+                alertas.extend(ler_cap(consultar('/avisos/rss/' + identificador).content, cidades, agora, parametros))
+            except Exception:
+                falhas += 1
+        fontes['inmet'] = 'parcial' if falhas else 'ok'
+    except Exception as exc:
+        fontes['inmet'] = type(exc).__name__
+    try:
+        dc, diagnostico = coletar_idap(cidades, agora, parametros['next_hours'])
+        alertas.extend(dc)
+        fontes['defesa_civil'] = diagnostico
+    except Exception as exc:
+        fontes['defesa_civil'] = type(exc).__name__
     saida = Path('output/alertas_mg.json')
     saida.parent.mkdir(exist_ok=True)
-    saida.write_text(json.dumps(dict(checagem=agora.isoformat(), alertas=alertas),
-                                indent=2, ensure_ascii=False))
-    print(f'{len(alertas)} avisos oficiais elegíveis em Minas Gerais')
-    if alertas:
-        ordem = ('ciclone', 'granizo', 'tempestade', 'chuva_intensa', 'vendaval')
-        selecionado = min(alertas, key=lambda a: (-{'Extreme': 3, 'Severe': 2, 'Moderate': 1}.get(a.get('severidade'), 0), ordem.index(a['tipo']), a['inicio']))
-        saida.with_name('roteiro_alerta_mg.yml').write_text(
-            yaml.safe_dump(roteiro_oficial(selecionado), allow_unicode=True, sort_keys=False))
+    roteiro = saida.with_name('roteiro_alerta_mg.yml')
+    roteiro.unlink(missing_ok=True)
+    saida.with_name('alerta_selecionado.json').unlink(missing_ok=True)
+    alertas = [a for a in alertas if datetime.fromisoformat(a['fim']) > agora]
+    saida.write_text(json.dumps(dict(checagem=agora.isoformat(), fontes=fontes, alertas=alertas),
+                                indent=2, ensure_ascii=False), encoding='utf-8')
+    print(f'{len(alertas)} avisos oficiais elegíveis em Minas Gerais; fontes: {fontes}')
+    if not alertas:
+        if fontes.get('inmet') != 'ok' or fontes.get('defesa_civil') != 'ok':
+            raise RuntimeError('Consulta incompleta: ausência de aviso não comprovada')
+        return
+    tags = set()
+    if os.environ.get('GITHUB_ACTIONS') == 'true':
+        tags = set(subprocess.check_output(['git','tag','--list','alerta-mg-*'], text=True).splitlines())
+    elegiveis = [a for a in alertas if not all(f'alerta-mg-{chave(a)}-{k}' in tags for k in ('reel','story'))]
+    if not elegiveis:
+        print('Avisos já processados; nenhuma nova publicação.')
+        return
+    selecionado = min(elegiveis, key=lambda a: (
+        -{'Extreme':3,'Severe':2,'Moderate':1}.get(a.get('severidade'),0),
+        -int(datetime.fromisoformat(a.get('emitido',a['inicio'])).timestamp())))
+    roteiro.write_text(yaml.safe_dump(roteiro_oficial(selecionado), allow_unicode=True, sort_keys=False), encoding='utf-8')
+    saida.with_name('alerta_selecionado.json').write_text(json.dumps(
+        {'chave': chave(selecionado), 'fim': selecionado['fim'], 'aviso': selecionado},
+        ensure_ascii=False), encoding='utf-8')
 
 
 if __name__ == '__main__':

@@ -1,25 +1,46 @@
 name: Monitorar avisos oficiais de Minas Gerais
 on:
   schedule:
+    - cron: '0 10 * * *'
     - cron: '0 14 * * *'
+    - cron: '0 22 * * *'
   workflow_dispatch:
+    inputs:
+      publicar:
+        description: Publicar alertas oficiais vigentes
+        type: boolean
+        default: false
+  repository_dispatch:
+    types: [alerta_mg]
+  push:
+    paths:
+      - '.github/workflows/monitor_alertas.yml'
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: monitor-alertas-mg
   cancel-in-progress: false
 jobs:
   monitorar:
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[plantao-mg]')
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    env:
+      TZ: America/Sao_Paulo
+      PUBLICAR: ${{ vars.AUTOMATION_ENABLED == 'true' && (github.event_name == 'schedule' || github.event_name == 'repository_dispatch' || (github.event_name == 'workflow_dispatch' && inputs.publicar) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[plantao-mg]'))) }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
       - run: pip install -r requirements/test.txt
-      - run: python -m scripts.monitor_alertas >> "$GITHUB_STEP_SUMMARY"
-      - name: Verificar elegibilidade da prévia
+      - name: Testar fonte única e proteção contra alertas vencidos
+        run: python -m pytest -q tests/test_previsaomg.py tests/test_alertas_idap.py
+      - name: Consultar INMET e Defesa Civil
+        run: python -m scripts.monitor_alertas | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Verificar elegibilidade
         id: previa
         run: |
           if test -s output/roteiro_alerta_mg.yml; then
@@ -27,7 +48,7 @@ jobs:
           fi
       - uses: ./.github/actions/setup-hyperframes
         if: steps.previa.outputs.render == 'true'
-      - name: Renderizar prévia sem publicação
+      - name: Renderizar plantão com Bia e Bira e validar
         if: steps.previa.outputs.render == 'true'
         run: |
           sudo apt-get update -q
@@ -35,14 +56,47 @@ jobs:
           pip install -r requirements/comunicado.txt
           python hyperframes/comunicado_dupla.py output/roteiro_alerta_mg.yml --out output/ALERTA.mp4
           python scripts/qa_video.py output/ALERTA.mp4
+          test -s output/CAPA.jpg
+      - name: Hospedar mídia para publicação
+        id: media
+        if: steps.previa.outputs.render == 'true' && env.PUBLICAR == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility)" = public
+          tag="plantao-mg-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" output/ALERTA.mp4 output/CAPA.jpg --title "$tag" --notes "Plantão meteorológico MG"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "url=https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/ALERTA.mp4" >> "$GITHUB_OUTPUT"
+          echo "capa=https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/CAPA.jpg" >> "$GITHUB_OUTPUT"
+      - name: Publicar Reel e Story com recibos independentes
+        if: steps.media.outputs.url != '' && env.PUBLICAR == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          META_GRAPH_VERSION: ${{ vars.META_GRAPH_VERSION }}
+          EXPECTED_IG_USERNAME: ${{ vars.EXPECTED_IG_USERNAME }}
+          ALERTA_VIDEO_URL: ${{ steps.media.outputs.url }}
+          PREVISAO_CAPA_URL: ${{ steps.media.outputs.capa }}
+        run: python -m scripts.publicar_alerta_mg
+      - name: Remover hospedagem temporária
+        if: always() && steps.media.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.media.outputs.tag }}
+        run: gh release delete "$TAG" --cleanup-tag --yes || true
       - uses: actions/upload-artifact@v4
         if: always() && hashFiles('output/alertas_mg.json') != ''
         with:
           name: evidencias-alertas-mg
           path: |
             output/alertas_mg.json
+            output/alerta_selecionado.json
             output/roteiro_alerta_mg.yml
             output/ALERTA.mp4
             output/CAPA.jpg
+            output/LEGENDA.txt
+            output/recibos_alerta.json
           if-no-files-found: error
           retention-days: 3
