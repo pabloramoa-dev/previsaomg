@@ -271,9 +271,24 @@ def roteiro_consolidado(avisos, resumo):
     falas.append(dict(cena='frase',quem=quem,fala='. '.join(orient)+'. Emergências: cento e noventa e nove ou cento e noventa e três.'))
     falas.append(dict(cena='cta',quem='bia' if quem=='bira' else 'bira',fala='Compartilhe este alerta.',chamada='COMPARTILHE O ALERTA',sub='Defesa Civil / INMET'))
     rodape=f'\nFontes: https://avisos.inmet.gov.br/ e https://idap.mdr.gov.br/ · {estado.arroba()} · Ref. {chave_boletim(avisos,resumo)}'
-    legenda='\n'.join(linhas)
-    if len(legenda)+len(rodape)>1950:
-        legenda=legenda[:1700].rsplit('\n',1)[0]+'\nDemais avisos no vídeo e fontes oficiais.'
+    from padrao_alertas import montar as padrao, extras as dados_extras
+    import re
+    normalizados=[dict(a,fonte="INMET" if a.get("orgao")=="INMET" else "Defesa Civil",
+                       descricao=a.get("descricao") or a.get("description") or "") for a in avisos]
+    _, legenda, lista=padrao(normalizados,"Minas Gerais",estado.arroba(),datetime.fromisoformat(resumo["checagem"]),estado.fuso())
+    # Manter os cartões e o comportamento já aprovados de Minas.
+    for f in falas:
+        if f.get("cena")!="cartaz": continue
+        grupo=[a for a in normalizados if a.get("evento")==f.get("risco") and a["fonte"] in f.get("rotulo","")]
+        extra=dados_extras(grupo)
+        if extra and not f.get("lista_municipios"):
+            f["detalhe"]=" · ".join(k+": "+v for k,v in extra)
+    falas[-1]["fala"]="Confira sua cidade na descrição e nas fontes oficiais. Compartilhe este alerta."
+    if any(v!='ok' for v in resumo['fontes'].values()):
+        complemento="\nConsulta parcial; confira as fontes oficiais."
+        if len(legenda)+len(complemento)<=2200: legenda+=complemento
+    rodape=f'\nRef. {chave_boletim(avisos,resumo)}'
+    if len(legenda)+len(rodape)>2200: rodape=''
     return dict(tipo='alerta',apresenta='bia',validade=fim.isoformat(),titulo=f"{primeiro['evento'].upper()} — {dados(primeiro)[0].upper()}",
                 etiquetas=['AVISOS OFICIAIS',fontes],fonte=fontes,
                 ticker=['DEFESA CIVIL 199','BOMBEIROS 193'],falas=falas,legenda=legenda+rodape)
