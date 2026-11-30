@@ -65,7 +65,7 @@ def test_consolidado_deduplica_e_separa_futuro():
     video = roteiro_consolidado([a,b,c],r)
     falas = ' '.join(f['fala'] for f in video['falas'])
     assert all(n in falas for n in ('Juiz de Fora','Ubá','Betim'))
-    assert '2 dos 853' in falas
+    assert '2 municípios' not in falas and 'por cento' not in falas
     assert chave_boletim([a,b,c],r) == chave_boletim([c,b,a],r)
 
 
@@ -78,7 +78,22 @@ def test_consolidado_muitos_municipios_resumo_e_extremo():
     assert len(r['vigentes']) == 534
     video = roteiro_consolidado([a,b,c],r)
     falas = ' '.join(f['fala'] for f in video['falas'])
-    assert '534 dos 853' in falas and '62,6 por cento' in falas
+    assert '534 municípios' in falas and 'por cento' not in falas and '%' not in video['legenda']
     assert 'Juiz de Fora' in falas
     assert 'Municipio 532' not in falas
     assert len(video['falas']) < 20
+
+
+def test_limite_dez_e_validade_sem_horario():
+    from scripts.monitor_alertas import consolidar_avisos, roteiro_consolidado
+    a = ler_idap(CAP,CIDADES,AGORA)[0]
+    a['cidades'] = [f'Cidade {i:02d}' for i in range(10)]
+    v = roteiro_consolidado([a],consolidar_avisos([a],AGORA))
+    fala = ' '.join(f['fala'] for f in v['falas'])
+    assert all(nome in fala for nome in a['cidades'])
+    assert '10 municípios' not in fala and 'horas' not in fala and 'minutos' not in fala
+    a['cidades'].append('Cidade 10')
+    v = roteiro_consolidado([a],consolidar_avisos([a],AGORA))
+    fala = ' '.join(f['fala'] for f in v['falas'])
+    assert '11 municípios' in fala and 'Cidade 00' not in fala
+    assert all(t not in fala.lower() for t in ('recorte','duplicidade','por cento','%'))
