@@ -27,7 +27,6 @@ jobs:
     timeout-minutes: 45
     env:
       TZ: America/Sao_Paulo
-      REEMITIR_MUNICIPIOS: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[plantao-mg]') }}
       PUBLICAR: ${{ vars.AUTOMATION_ENABLED == 'true' && (github.event_name == 'schedule' || github.event_name == 'repository_dispatch' || (github.event_name == 'workflow_dispatch' && inputs.publicar) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[plantao-mg]'))) }}
     steps:
       - uses: actions/checkout@v4
@@ -37,7 +36,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install -r requirements/test.txt
-      - name: Testar fonte única e proteção contra alertas vencidos
+      - name: Testar consolidacao estadual, fontes oficiais e vigencia
         run: python -m pytest -q tests/test_previsaomg.py tests/test_alertas_idap.py
       - name: Consultar INMET e Defesa Civil
         shell: bash
@@ -94,6 +93,7 @@ jobs:
           name: evidencias-alertas-mg
           path: |
             output/alertas_mg.json
+            output/resumo_alertas_mg.json
             output/alerta_selecionado.json
             output/roteiro_alerta_mg.yml
             output/ALERTA.mp4
