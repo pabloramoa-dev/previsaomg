@@ -22,12 +22,13 @@ concurrency:
   cancel-in-progress: false
 jobs:
   monitorar:
-    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[plantao-mg]')
+    if: github.event_name != 'push' || contains(github.event.head_commit.message, '[plantao-mg]') || contains(github.event.head_commit.message, '[previa-mg]')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
       TZ: America/Sao_Paulo
-      PUBLICAR: ${{ vars.AUTOMATION_ENABLED == 'true' && (github.event_name == 'schedule' || github.event_name == 'repository_dispatch' || (github.event_name == 'workflow_dispatch' && inputs.publicar) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[plantao-mg]'))) }}
+      # Bloqueio editorial temporario: aguarda autorizacao expressa da previa.
+      PUBLICAR: 'false'
     steps:
       - uses: actions/checkout@v4
         with:
