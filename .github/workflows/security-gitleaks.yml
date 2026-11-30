@@ -18,11 +18,11 @@ jobs:
           persist-credentials: false
       - name: Scan Git history (redacted)
         run: |
-          docker run --rm -v "$RUNNER_TEMP:/tmp" -v "$GITHUB_WORKSPACE:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.3 git /repo --redact=100 --no-banner --report-format=json --report-path=/tmp/gitleaks-git.json --log-opts="--all"
+          docker run --rm -v "$RUNNER_TEMP:/tmp" -v "$GITHUB_WORKSPACE:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.3 git /repo --config=/repo/.gitleaks.toml --redact=100 --no-banner --report-format=json --report-path=/tmp/gitleaks-git.json --log-opts="--all"
       - name: Scan tracked working tree (redacted)
         if: always()
         run: |
-          docker run --rm -v "$RUNNER_TEMP:/tmp" -v "$GITHUB_WORKSPACE:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.3 dir /repo --redact=100 --no-banner --report-format=json --report-path=/tmp/gitleaks-dir.json
+          docker run --rm -v "$RUNNER_TEMP:/tmp" -v "$GITHUB_WORKSPACE:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.24.3 dir /repo --config=/repo/.gitleaks.toml --redact=100 --no-banner --report-format=json --report-path=/tmp/gitleaks-dir.json
       - name: Resumo seguro das ocorrências (sem conteúdo dos segredos)
         if: always()
         run: |
@@ -34,6 +34,9 @@ jobs:
                   print(kind, 'relatório indisponível'); continue
               items=json.loads(p.read_text()) or []
               counts=collections.Counter((x.get('RuleID',''),x.get('File','')) for x in items)
+              for x in items:
+                  if not str(x.get('File','')).endswith('/data/editorial_queue.json') and x.get('File')!='data/editorial_queue.json':
+                      print(json.dumps({'historical_location':x.get('File'),'line':x.get('StartLine'),'commit':x.get('Commit'),'rule':x.get('RuleID')},ensure_ascii=True))
               print(kind, len(items), 'ocorrências; regra, arquivo, quantidade:')
               for (rule,path),count in counts.most_common(100):
                   print(json.dumps({'rule':rule,'path':path,'count':count},ensure_ascii=True))
