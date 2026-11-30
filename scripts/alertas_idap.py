@@ -59,7 +59,38 @@ def locais_info(info, cidades):
             for parte in re.split(r'[,;|\n]+', re.sub(r'[/\-]\s*MG\s*$', '', desc, flags=re.I)):
                 if norm(parte) in nomes:
                     locais.add(nomes[norm(parte)])
+    # O IDAP também pode publicar a relação em parâmetros estruturados.
+    for par in info.findall('c:parameter', NS):
+        chave = norm(campo(par, 'valueName'))
+        if not re.search(r'MUNICIP|IBGE|GEOCOD', chave):
+            continue
+        valor = campo(par, 'value')
+        for cod in re.findall(r'\b31\d{5}\b', valor):
+            if cod in cidades:
+                locais.add(cidades[cod])
+        for parte in re.split(r'[,;|\n]+', valor):
+            m = re.fullmatch(r'\s*(.+?)\s*(?:/|-)\s*MG(?:\s*\(31\d{5}\))?\s*', parte, re.I)
+            if m and norm(m.group(1)) in nomes:
+                locais.add(nomes[norm(m.group(1))])
+    # Nomes sem UF só com área e órgão estadual inequivocamente mineiros.
+    if 'MINAS GERAIS' in norm(campo(info, 'senderName')):
+        for area in info.findall('c:area', NS):
+            desc = campo(area, 'areaDesc')
+            for parte in re.split(r'[,;|\n]+', desc):
+                if norm(parte) in nomes:
+                    locais.add(nomes[norm(parte)])
+        for par in info.findall('c:parameter', NS):
+            if 'MUNICIP' in norm(campo(par, 'valueName')):
+                for parte in re.split(r'[,;|\n]+', campo(par, 'value')):
+                    if norm(parte) in nomes:
+                        locais.add(nomes[norm(parte)])
     return sorted(locais)
+
+
+def abrangencia_mg(info):
+    """Área estadual informada não equivale a todos os municípios."""
+    areas = [campo(a, 'areaDesc') for a in info.findall('c:area', NS)]
+    return [a for a in areas if re.fullmatch(r'(?:ESTADO DE )?MINAS GERAIS(?:\s*[/\-]\s*MG)?|MG', norm(a))]
 
 
 def ler_idap(raw, cidades, agora, horas=24):
@@ -94,9 +125,10 @@ def ler_idap(raw, cidades, agora, horas=24):
                 if inicio.tzinfo is None or fim.tzinfo is None or fim <= max(inicio,agora) or inicio > agora + timedelta(hours=horas):
                     continue
                 locais = locais_info(info,cidades)
-                if not locais:
+                abrangencia = abrangencia_mg(info)
+                if not locais and not abrangencia:
                     continue
-                saida.append(dict(id=aid,tipo=tipo,evento=evento,cidades=locais,inicio=inicio.isoformat(),
+                saida.append(dict(id=aid,tipo=tipo,evento=evento,cidades=locais,abrangencia=abrangencia,inicio=inicio.isoformat(),
                     fim=fim.isoformat(),emitido=enviado.isoformat(),fonte='https://idap.mdr.gov.br/',
                     orgao=campo(info,'senderName') or 'Defesa Civil',severidade=severidade,
                     instrucoes=campo(info,'instruction'),descricao=campo(info,'description')))
