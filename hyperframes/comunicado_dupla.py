@@ -285,13 +285,37 @@ def _nuvem_tempestade(tam=250):
             '<g fill="#e7f2fb" stroke="#10202e" stroke-width="5"><circle cx="-78" cy="96" r="13"/><circle cx="84" cy="104" r="11"/><circle cx="-44" cy="146" r="10"/></g></svg>')
 
 
+def icone_risco(risco, tam=100):
+    import unicodedata
+    r = unicodedata.normalize('NFKD', risco.lower()).encode('ascii','ignore').decode()
+    nuvem = '<path d="M18 54a14 14 0 0 1 8-26 20 20 0 0 1 38-3 15 15 0 0 1 10 29Z" fill="#73889d"/>'
+    if any(x in r for x in ('inund','alag','enchent','enxurr','transbord')):
+        corpo = '<path d="M17 44 48 18 79 44M26 39V64H70V39M43 64V49H55V64" fill="#e5ebee"/><path d="M8 73Q18 65 28 73T48 73T68 73T88 73M8 86Q18 78 28 86T48 86T68 86T88 86" stroke="#1474b8"/>'
+    elif 'graniz' in r:
+        corpo = nuvem + '<g fill="#e3f4ff"><circle cx="26" cy="69" r="5"/><circle cx="48" cy="78" r="5"/><circle cx="69" cy="67" r="5"/><circle cx="73" cy="87" r="5"/></g>'
+    elif 'tempest' in r or 'temporal' in r:
+        corpo = nuvem + '<path d="M47 51 31 73H46L39 91 67 64H51L59 51Z" fill="#ffd166"/><path d="M19 65 14 79M78 63 73 78" stroke="#1474b8"/>'
+    elif 'tornad' in r or 'ciclon' in r:
+        corpo = '<path d="M10 20H86M19 33H77M29 46H67M38 59H58M43 72H52L48 88" stroke="#73889d" stroke-width="8"/>'
+    elif 'vento' in r or 'vendaval' in r:
+        corpo = '<path d="M9 31H61Q76 31 76 21T61 12M8 49H80Q91 49 91 61T79 73M15 67H48Q59 67 59 77T48 87" stroke="#527b9c" stroke-width="7"/>'
+    elif 'desliz' in r or 'massa' in r:
+        corpo = '<path d="M9 85 37 20 88 85Z" fill="#a17d5a"/><path d="M35 44 49 61 59 75" stroke="#f9d99d"/><circle cx="69" cy="48" r="8" fill="#a17d5a"/><circle cx="81" cy="67" r="5" fill="#a17d5a"/>'
+    elif 'chuva' in r or 'precipit' in r:
+        corpo = nuvem + '<path d="M24 64 18 80M48 64 42 85M72 64 66 80" stroke="#1474b8" stroke-width="6"/>'
+    else:
+        corpo = '<path d="M48 9 90 83H6Z" fill="#ffd166"/><path d="M48 32V58M48 69V72" stroke-width="7"/>'
+    return f'<svg viewBox="0 0 96 96" width="{tam}" height="{tam}" fill="none" stroke="#10202e" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">{corpo}</svg>'
+
+
 def cena_abertura_comunicado(p, cena, bat):
     m = p['meta']
     titulo = m['titulo']
     palavras = ''.join(f'<span class="ab-w">{esc(w)}</span> ' for w in titulo.split())
     tags = ''.join(f'<span class="tag {cls}">{esc(t)}</span>'
                    for t, cls in zip(m['etiquetas'], ('tag-red', 'tag-yel')))
-    mascote = _nuvem_tempestade(250) if m['tipo'] == 'alerta' else C.nuvem_rj_svg(240)
+    dados = bat[cena['batidas'][0]]['dados']
+    mascote = icone_risco(dados['risco'], 250) if dados.get('risco') else (_nuvem_tempestade(250) if m['tipo'] == 'alerta' else C.nuvem_rj_svg(240))
     miolo = f'''{C.paisagem(p["ceu"], "ab")}
  <div class="ab-kicker">{tags}</div>
  <div class="ab-placa"></div>
@@ -314,12 +338,16 @@ def cena_cartaz(p, cena, bat):
                          for k in ('onde', 'detalhe', 'quando') if d.get(k))
     selo = f'<div class="ct-selo" data-layout-allow-overlap="true"><span>{esc(d["selo"])}</span></div>' if d.get('selo') else ''
     tam = 112 if len(nome) <= 16 else 96 if len(nome) <= 24 else 80
+    cor = {'vermelho':'#b9222b','laranja':'#a94c00','amarelo':'#8b6300'}.get(d.get('gravidade'),'#d63a2f')
+    icone = icone_risco(d['risco'],84) if d.get('risco') else ''
+    validade = f'<div class="ct-validade">{esc(d["validade_card"])}</div>' if d.get('validade_card') else ''
     miolo = f'''{C.paisagem(p["ceu"], "ct" + cena["id"], com_sol=False)}
  <div class="qd-veu"></div>
  <div class="ct-card">
-  <div class="ct-topo">{esc(d.get("rotulo", "AGENDA"))}</div>
-  <div class="ct-nome" style="font-size:{tam}px">{esc(nome)}</div>
+  <div class="ct-topo" style="background-color:{cor}">{esc(d.get("rotulo", "AGENDA"))}</div>
+  <div class="ct-risk-head">{icone}<div class="ct-nome" style="font-size:{tam}px">{esc(nome)}</div></div>
   {linhas}
+  {validade}
  </div>
  {selo}'''
     return C._scene(cena, p, C.INK, miolo)
@@ -352,6 +380,9 @@ def cena_alerta_comunicado(p, cena, bat, _original=C.cena_alerta):
 CSS_CARTAZ = '''
 .ct-card { position: absolute; top: 262px; left: 44px; right: 44px; padding: 30px 36px 34px; background-color: #f4f1e8; border: 7px solid #10202e; border-radius: 30px; box-shadow: 0 16px 0 #10202e; }
 .ct-topo { display: inline-block; font-family: "BarlowC", sans-serif; font-size: 46px; letter-spacing: 3px; color: #ffffff; background-color: #d63a2f; border: 5px solid #10202e; border-radius: 12px; padding: 4px 18px 0; }
+.ct-risk-head { display:flex; align-items:center; gap:18px; }
+.ct-risk-head svg { flex:0 0 84px; }
+.ct-validade { font-family:"BarlowCB",sans-serif; font-size:38px; color:#10202e; margin-top:10px; }
 .ct-nome { margin: 14px 0 12px; font-family: "BarlowC", sans-serif; line-height: 0.98; color: #10202e; }
 .ct-linha { display: flex; align-items: baseline; gap: 18px; padding: 14px 0 8px; border-top: 4px dashed #c9c2b0; }
 .ct-rot { flex: 0 0 170px; font-family: "BarlowCB", sans-serif; font-size: 40px; letter-spacing: 2px; color: #007F87; }
