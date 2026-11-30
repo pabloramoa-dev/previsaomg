@@ -187,78 +187,96 @@ def percentual(n):
 
 
 def chave_boletim(avisos, resumo):
-    base = ['editorial-v3', sorted(chave(a) + ':' + a['inicio'] + ':' + a['fim'] for a in avisos),
+    base = ['editorial-v4', sorted(chave(a) + ':' + a['inicio'] + ':' + a['fim'] for a in avisos),
             [(g['periodo'],g['evento'],g['severidade'],g['fonte']) for g in resumo['grupos']]]
     return hashlib.sha256(json.dumps(base,ensure_ascii=False).encode()).hexdigest()[:24]
 
 
 def roteiro_consolidado(avisos, resumo):
     fim = min(datetime.fromisoformat(a['fim']) for a in avisos)
-    fontes = ', '.join(sorted({g['fonte'] for g in resumo['grupos']}))
-    locais = resumo['vigentes']
-    futuros = resumo['futuros']
+    grupos = sorted(resumo['grupos'], key=lambda g: (-GRAVIDADE.get(g['severidade'],0),g['periodo'] != 'vigentes',g['evento'],g['fonte']))
+    fontes = ' e '.join(sorted({g['fonte'] for g in grupos}))
     def area(nomes):
-        return ', '.join(nomes) if len(nomes) <= 10 else f'{len(nomes)} municípios'
-    abertura = 'Atenção, Minas Gerais!'
-    if locais:
-        abertura += f' Avisos vigentes para {area(locais)}.'
-    elif futuros:
-        abertura += f' Avisos previstos para {area(futuros)}.'
-    else:
-        abertura += ' Há avisos oficiais sem identificação municipal.'
-    if any(v != 'ok' for v in resumo['fontes'].values()):
-        abertura += ' A consulta foi parcial.'
-    falas = [{'cena':'abertura','quem':'bia','fala':abertura}]
-    def fala(cena, texto, **kw):
-        falas.append(dict(cena=cena, quem='bira' if len(falas)%2 else 'bia', fala=texto, **kw))
-    linhas = ['ALERTAS EM MINAS GERAIS']
-    if locais:
-        linhas.append('Vigentes: ' + area(locais))
-    if futuros:
-        linhas.append('Futuros: ' + area(futuros))
-    for g in resumo['grupos']:
-        cidades = g['cidades']
-        grau = {'Extreme':'extremo','Severe':'severo','Moderate':'moderado','Minor':'baixo'}.get(g['severidade'],'oficial')
-        if g['fonte'] == 'INMET':
-            grau = {'Extreme':'vermelho','Severe':'laranja','Moderate':'amarelo'}.get(g['severidade'],grau)
-        futuro = g['periodo'] == 'futuros'
-        inicio = min(datetime.fromisoformat(t) for t in g['inicios']).astimezone(estado.fuso())
-        fim_g = min(datetime.fromisoformat(t) for t in g['fins']).astimezone(estado.fuso())
-        dia = f'dia {fim_g.day} do {fim_g.month}'
-        janela = (f'A partir do dia {inicio.day} do {inicio.month}. ' if futuro else '') + (
-                  f'Até {dia}' if len(g['fins']) == 1 else f'Primeira validade até {dia}')
-        texto = f"{g['fonte']}: {'aviso futuro' if futuro else 'aviso vigente'} de {g['evento'].lower()}, nível {grau}."
-        if cidades:
-            texto += f' {area(cidades)}.'
-        if g['sem_lista']:
-            texto += ' Há aviso sem identificação municipal.'
-        texto += ' ' + janela + '.'
-        titulo = f"{g['evento']} — {grau}"
-        if 0 < len(cidades) <= 10:
-            # Toda a relação é narrada uma vez, com cartazes legíveis.
-            lotes = [cidades[i:i+3] for i in range(0,len(cidades),3)]
-            for i,lote in enumerate(lotes):
-                t = (f"{g['fonte']}: {g['evento'].lower()}, nível {grau}. " if i == 0 else '') + ', '.join(lote) + '.'
-                if i == len(lotes)-1:
-                    t += ' ' + janela + '.'
-                    if g['sem_lista']:
-                        t += ' Há aviso sem identificação municipal.'
-                fala('cartaz',t,rotulo=('FUTURO' if futuro else 'VIGENTE')+' • '+g['fonte'],nome=titulo,
-                     lista_municipios='sim',**dict(zip(('onde','detalhe','quando'),lote)))
-        else:
-            fala('cartaz',texto,rotulo=('FUTURO' if futuro else 'VIGENTE')+' • '+g['fonte'],nome=titulo,
-                 onde=area(cidades) if cidades else 'Municípios não informados',detalhe=janela)
-        linhas.append(f"{g['fonte']} | {g['periodo']} | {titulo}: {area(cidades) if cidades else 'Municípios não informados'}. {janela}.")
-    fala('frase','Não atravesse áreas alagadas. Em tempestades, procure abrigo seguro. Emergências: Defesa Civil, cento e noventa e nove, ou bombeiros, cento e noventa e três.')
-    fala('cta','Compartilhe e consulte os avisos oficiais.',chamada='COMPARTILHE O ALERTA',sub='Defesa Civil / INMET')
-    rodape = f'\nFontes: https://avisos.inmet.gov.br/ e https://idap.mdr.gov.br/ · {estado.arroba()} · Ref. {chave_boletim(avisos,resumo)}'
-    legenda = '\n'.join(linhas)
+        return ', '.join(nomes) if len(nomes)<=10 else f'{len(nomes)} municípios'
+    def dados(g):
+        s = g['severidade']
+        grau = {'Extreme':'extremo','Severe':'severo','Moderate':'moderado','Minor':'baixo'}.get(s,'oficial')
+        cor = {'Extreme':'vermelho','Severe':'laranja','Moderate':'amarelo'}.get(s,'oficial')
+        if g['fonte']=='INMET':
+            grau=cor
+        ds = lambda ts: sorted({datetime.fromisoformat(t).astimezone(estado.fuso()).date() for t in ts})
+        di,df=ds(g['inicios']),ds(g['fins'])
+        dia=lambda d:f'dia {d.day} do {d.month}'
+        janela=(f'A partir do {dia(di[0])}. ' if g['periodo']=='futuros' else '')+(
+            f'Até {dia(df[0])}' if len(df)==1 else f'Validades entre {dia(df[0])} e {dia(df[-1])}')
+        locais=area(g['cidades']) if g['cidades'] else 'municípios não informados'
+        if g['sem_lista'] and g['cidades']:
+            locais += '; há também aviso sem lista municipal'
+        return grau,cor,janela,locais
+    # A abertura já informa o risco mais grave, sem vinheta ou total repetido.
+    primeiro=grupos[0]
+    grau,cor,janela,locais=dados(primeiro)
+    prefixo='Atenção, Minas Gerais! '
+    abertura=prefixo+f"{primeiro['evento'].capitalize()}, nível {grau}"+(' previsto' if primeiro['periodo']=='futuros' else '')+'.'
+    falas=[dict(cena='abertura',quem='bia',fala=abertura,risco=primeiro['evento'],gravidade=cor)]
+    linhas=['ALERTAS EM MINAS GERAIS']
+    # Datas iguais podem ser anunciadas uma única vez, desde que não haja
+    # avisos futuros ou janelas divergentes. Os cartões preservam cada data.
+    datas={dados(g)[2] for g in grupos}
+    comum=len(datas)==1 and all(g['periodo']=='vigentes' for g in grupos)
+    anterior_fonte=None
+    for pos,g in enumerate(grupos):
+        grau,cor,janela,locais=dados(g)
+        risco=g['evento'].lower()
+        quem='bia' if pos%2==0 else 'bira'
+        fonte=g['fonte']
+        fonte_fala=(fonte+': ') if fonte!=anterior_fonte else ''
+        anterior_fonte=fonte
+        inicio=(f'{risco.capitalize()}, nível {grau}. ' if pos else '')
+        if g['periodo']=='futuros':
+            inicio='Aviso futuro: '+inicio
+        cidade=g['cidades']
+        lotes=[cidade[i:i+3] for i in range(0,len(cidade),3)] if 0<len(cidade)<=10 else [None]
+        for i,lote in enumerate(lotes):
+            texto=(fonte_fala+inicio if i==0 else '')+(', '.join(lote) if lote else locais)+'.'
+            if i==len(lotes)-1:
+                if lote and g['sem_lista']:
+                    texto+=' Há aviso sem lista municipal.'
+                if not comum:
+                    texto+=' '+janela+'.'
+            kw=dict(cena='cartaz',quem=quem,fala=texto,rotulo=('FUTURO' if g['periodo']=='futuros' else 'VIGENTE')+' • '+fonte,
+                    nome=f"{g['evento']} — {grau}",risco=g['evento'],gravidade=cor,validade_card=janela)
+            if lote:
+                kw.update(lista_municipios='sim',**dict(zip(('onde','detalhe','quando'),lote)))
+            else:
+                kw.update(onde=locais)
+            falas.append(kw)
+        linhas.append(f"{fonte} | {g['periodo']} | {g['evento']} — {grau}: {locais}. {janela}.")
+    if comum:
+        falas[-1]['fala']+=' Todos os avisos têm validade '+next(iter(datas)).lower()+'.'
+    if any(v!='ok' for v in resumo['fontes'].values()):
+        falas[-1]['fala']+=' Consulta parcial.'
+        linhas.append('Consulta parcial; confira as fontes oficiais.')
+    riscos=' '.join(g['evento'].lower() for g in grupos)
+    orient=[]
+    if any(x in riscos for x in ('inunda','alag','enxurr','enchent','chuva')):
+        orient.append('Evite áreas alagadas')
+    if any(x in riscos for x in ('vendaval','vento','tempest','graniz','tornado')):
+        orient.append('Procure abrigo seguro')
+    if 'desliz' in riscos or 'massa' in riscos:
+        orient.append('Afaste-se de encostas instáveis')
+    if not orient:
+        orient.append('Siga a Defesa Civil')
+    quem='bira' if falas[-1]['quem']=='bia' else 'bia'
+    falas.append(dict(cena='frase',quem=quem,fala='. '.join(orient)+'. Emergências: cento e noventa e nove ou cento e noventa e três.'))
+    falas.append(dict(cena='cta',quem='bia' if quem=='bira' else 'bira',fala='Compartilhe este alerta.',chamada='COMPARTILHE O ALERTA',sub='Defesa Civil / INMET'))
+    rodape=f'\nFontes: https://avisos.inmet.gov.br/ e https://idap.mdr.gov.br/ · {estado.arroba()} · Ref. {chave_boletim(avisos,resumo)}'
+    legenda='\n'.join(linhas)
     if len(legenda)+len(rodape)>1950:
         legenda=legenda[:1700].rsplit('\n',1)[0]+'\nDemais avisos no vídeo e fontes oficiais.'
-    return dict(tipo='alerta',apresenta='bia',validade=fim.isoformat(),titulo='ALERTAS EM MINAS GERAIS',
-                etiquetas=['AVISOS OFICIAIS','DEFESA CIVIL / INMET'],fonte=fontes,
-                ticker=[f'{g["fonte"]}: {g["evento"]} — {area(g["cidades"]) if g["cidades"] else "Municípios não informados"}' for g in resumo['grupos']],
-                falas=falas,legenda=legenda+rodape)
+    return dict(tipo='alerta',apresenta='bia',validade=fim.isoformat(),titulo=f"{primeiro['evento'].upper()} — {dados(primeiro)[0].upper()}",
+                etiquetas=['AVISOS OFICIAIS',fontes],fonte=fontes,
+                ticker=['DEFESA CIVIL 199','BOMBEIROS 193'],falas=falas,legenda=legenda+rodape)
 
 
 def main():
