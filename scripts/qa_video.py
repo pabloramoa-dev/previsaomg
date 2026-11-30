@@ -11,5 +11,6 @@ assert int(v['width'])==1080 and int(v['height'])==1920, f"resolução inválida
 assert v.get('codec_name')=='h264', f"codec inválido {v.get('codec_name')}"
 assert as_, 'sem áudio'
 d=float(j['format']['duration'])
-assert 12 <= d <= 40, f'duração fora do gate: {d}'
+limite = 180 if '--alerta' in sys.argv[2:] else 40
+assert 12 <= d <= limite, f'duração fora do gate: {d}'
 print(json.dumps({'ok':True,'width':v['width'],'height':v['height'],'video_codec':v['codec_name'],'audio_codec':as_[0].get('codec_name'),'duration':round(d,2)},ensure_ascii=False))
