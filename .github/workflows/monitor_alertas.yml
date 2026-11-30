@@ -29,6 +29,7 @@ jobs:
       TZ: America/Sao_Paulo
       # Bloqueio editorial temporario: aguarda autorizacao expressa da previa.
       PUBLICAR: 'false'
+      META_DURACAO_ALERTA: '35-60 segundos'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -58,6 +59,8 @@ jobs:
           pip install -r requirements/comunicado.txt
           python hyperframes/comunicado_dupla.py output/roteiro_alerta_mg.yml --out output/ALERTA.mp4
           python scripts/qa_video.py output/ALERTA.mp4 --alerta
+          duracao=$(ffprobe -v error -show_entries format=duration -of csv=p=0 output/ALERTA.mp4)
+          echo "Duração da prévia: ${duracao}s (meta: 35–60s; não omitir avisos para cumprir a meta)" >> "$GITHUB_STEP_SUMMARY"
           test -s output/CAPA.jpg
       - name: Hospedar mídia para publicação
         id: media
