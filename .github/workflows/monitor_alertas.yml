@@ -27,6 +27,7 @@ jobs:
     timeout-minutes: 45
     env:
       TZ: America/Sao_Paulo
+      REEMITIR_MUNICIPIOS: ${{ github.event_name == 'push' && contains(github.event.head_commit.message, '[plantao-mg]') }}
       PUBLICAR: ${{ vars.AUTOMATION_ENABLED == 'true' && (github.event_name == 'schedule' || github.event_name == 'repository_dispatch' || (github.event_name == 'workflow_dispatch' && inputs.publicar) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[plantao-mg]'))) }}
     steps:
       - uses: actions/checkout@v4
@@ -39,6 +40,7 @@ jobs:
       - name: Testar fonte única e proteção contra alertas vencidos
         run: python -m pytest -q tests/test_previsaomg.py tests/test_alertas_idap.py
       - name: Consultar INMET e Defesa Civil
+        shell: bash
         run: python -m scripts.monitor_alertas | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Verificar elegibilidade
         id: previa
@@ -55,7 +57,7 @@ jobs:
           sudo apt-get install -y -q ffmpeg espeak-ng
           pip install -r requirements/comunicado.txt
           python hyperframes/comunicado_dupla.py output/roteiro_alerta_mg.yml --out output/ALERTA.mp4
-          python scripts/qa_video.py output/ALERTA.mp4
+          python scripts/qa_video.py output/ALERTA.mp4 --alerta
           test -s output/CAPA.jpg
       - name: Hospedar mídia para publicação
         id: media
