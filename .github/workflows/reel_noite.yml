@@ -360,6 +360,97 @@ jobs:
             --dedupe-key "${{ steps.pauta.outputs.dedupe_key }}" \
             --publish
 
+      - name: Publicar o mesmo vídeo no Story do Instagram (noite)
+        if: ${{ steps.pauta.outputs.seguir == 'sim' && needs.trava.outputs.publicar == 'true' }}
+        continue-on-error: true
+        env:
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          META_GRAPH_VERSION: ${{ vars.META_GRAPH_VERSION || 'v26.0' }}
+          EXPECTED_IG_USERNAME: ${{ vars.EXPECTED_IG_USERNAME }}
+          GH_TOKEN: ${{ github.token }}
+          STORY_VIDEO_URL: ${{ steps.media.outputs.url }}
+        run: |
+          python - <<'PY'
+          import base64, json, os, subprocess, time
+          from datetime import datetime
+          from zoneinfo import ZoneInfo
+          from pathlib import Path
+          from urllib.parse import urlparse
+          import requests
+          from src.previsao.publish.instagram import _cfg, base_url
+          def checked(r):
+              if not r.ok:
+                  raise RuntimeError("HTTP " + str(r.status_code) + "; sem repetir envio")
+              return r.json()
+          def main():
+              video = Path("output/REEL.mp4")
+              dur = float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0",str(video)], text=True).strip())
+              if not 3 <= dur <= 60:
+                  raise RuntimeError("Duração incompatível com Story; Reel preservado")
+              user, token, version, expected = _cfg()
+              auth = {"Authorization": "Bearer " + token}
+              base = base_url(version)
+              def get(path, fields):
+                  return checked(requests.get(base+"/"+path,headers=auth,params={"fields":fields},timeout=30,allow_redirects=False))
+              def post(path, data):
+                  return checked(requests.post(base+"/"+path,headers=auth,data=data,timeout=60,allow_redirects=False))
+              conta = get(user,"id,username")
+              if str(conta.get("id")) != user or str(conta.get("username","")).casefold() != expected.casefold():
+                  raise RuntimeError("Destino divergente")
+              day = datetime.now(ZoneInfo("America/Sao_Paulo")).date().isoformat()
+              gh = "https://api.github.com/repos/"+os.environ["GITHUB_REPOSITORY"]+"/contents/data/story_noite/"+day+".json"
+              ga = {"Authorization":"Bearer "+os.environ["GH_TOKEN"],"Accept":"application/vnd.github+json"}
+              branch = os.environ["GITHUB_REF_NAME"]
+              r = requests.get(gh,headers=ga,params={"ref":branch},timeout=25)
+              if r.status_code != 404:
+                  checked(r)
+                  print("Story já reservado ou registrado; não repetir.")
+                  return
+              state = {"date":day,"status":"reserved","run":os.environ["GITHUB_RUN_ID"]}
+              sha = None
+              def save():
+                  nonlocal sha
+                  body = {"message":"Recibo Story noturno [skip ci]","branch":branch,"content":base64.b64encode(json.dumps(state).encode()).decode()}
+                  if sha: body["sha"] = sha
+                  sha = checked(requests.put(gh,headers=ga,json=body,timeout=30))["content"]["sha"]
+              save()
+              url = os.environ.get("STORY_VIDEO_URL","").strip()
+              payload = {"media_type":"STORIES"}
+              if url:
+                  payload["video_url"] = url
+              else:
+                  payload["upload_type"] = "resumable"
+              container = post(user+"/media",payload)
+              cid = str(container["id"])
+              if not cid.isdecimal(): raise RuntimeError("Container inválido")
+              state.update(container=cid,status="created")
+              save()
+              if not url:
+                  uri = container.get("uri","")
+                  if urlparse(uri).scheme != "https" or urlparse(uri).hostname != "rupload.facebook.com":
+                      raise RuntimeError("Destino de upload inválido")
+                  with video.open("rb") as stream:
+                      checked(requests.post(uri,headers={"Authorization":"OAuth "+token,"offset":"0","file_size":str(video.stat().st_size),"Content-Type":"application/octet-stream"},data=stream,timeout=180,allow_redirects=False))
+              for _ in range(30):
+                  status = get(cid,"status_code").get("status_code")
+                  if status == "FINISHED": break
+                  if status in ("ERROR","EXPIRED","PUBLISHED"): raise RuntimeError("Estado do container: "+status)
+                  time.sleep(10)
+              else: raise RuntimeError("Processamento não confirmado")
+              state["status"] = "publishing"
+              save()
+              mid = str(post(user+"/media_publish",{"creation_id":cid})["id"])
+              state.update(media_id=mid,status="published")
+              save()
+              print("Story publicado, ID:",mid)
+          try:
+              main()
+          except Exception as exc:
+              print("::warning::Story noturno não confirmado; sem repetição automática ("+type(exc).__name__+")")
+              raise SystemExit(1) from None
+          PY
+
       # A fila é o estado do publicador: precisa ser gravada mesmo quando a
       # publicação falhou no meio, senão o item fica 'publishing' só no runner.
       - name: Persistir a fila no repositório
