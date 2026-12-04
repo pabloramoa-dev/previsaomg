@@ -23,13 +23,20 @@ def test_cron_no_horario_define_o_turno(agora, cron, turno):
 
 
 @pytest.mark.parametrize("agora, cron", [
-    (em(21, 6), "40 12 * * *"),   # cron da manhã entregue à noite (run 46086100030)
     (em(23, 30), "10 21 * * *"),  # noite depois do prazo
     (em(3, 9, 28), "10 22 * * *"),  # madrugada seguinte: previsão vencida
 ])
-def test_cron_atrasado_nao_vira_outro_turno_nem_publica_vencido(agora, cron):
+def test_cron_atrasado_fora_de_qualquer_janela_nao_publica(agora, cron):
     turno, motivo = R.escolher_turno(agora, "schedule", cron)
     assert turno is None and "fora da janela" in motivo
+
+
+@pytest.mark.parametrize('agora, cron, turno', [
+    (em(21, 6), '40 12 * * *', 'noite'),
+    (em(8, 1, 28), '10 22 * * *', 'manha'),
+])
+def test_cron_atrasado_resgata_apenas_previsao_nova_do_turno_vigente(agora, cron, turno):
+    assert R.escolher_turno(agora, 'schedule', cron)[0] == turno
 
 
 def test_cron_desconhecido():
