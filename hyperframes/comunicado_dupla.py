@@ -557,6 +557,12 @@ def preparar(roteiro, out, ignorar_validade=False):
     vendor.mkdir(parents=True, exist_ok=True)
     shutil.copy(RAIZ / 'video/node_modules/gsap/dist/gsap.min.js', vendor)
 
+    from src.previsao.editorial.formats import FECHO_PREVISAO
+    ultimo = bat[-1]
+    if not ultimo["fala"].endswith(FECHO_PREVISAO):
+        ultimo["fala"] = f"{ultimo['fala']} {FECHO_PREVISAO}"
+        ultimo["legenda"] = ultimo["fala"]
+    ultimo["dados"].update(chamada="COMENTE SUA CIDADE")
     segs, pistas, raw = narrar(bat, falante, work)
     tempos = [(s['ini'], max(s['ini'] + 0.2, s['fim_fala'])) for s in segs]
     dur = round(segs[-1]['fim'] + HF.CAUDA, 2)
