@@ -1,0 +1,34 @@
+name: Recuperar edição noturna de 04-12-2026
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/recuperar_reel_2026_12_04.yml']
+permissions:
+  contents: read
+  actions: write
+jobs:
+  resgatar:
+    if: vars.AUTOMATION_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 85
+    concurrency:
+      group: resgate-publicacao
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Recuperar somente edição noturna atual
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JANELA_NOITE: "18:00-20:50"
+        run: |
+          python3 - <<'PY'
+          from datetime import datetime, time
+          from zoneinfo import ZoneInfo
+          now = datetime.now(ZoneInfo("America/Sao_Paulo"))
+          if now.date().isoformat() != "2026-12-04" or not time(18) <= now.time() <= time(20,50):
+              raise SystemExit("Fora da janela segura, sem publicação.")
+          PY
+          python3 -m scripts.resgate_publicacao --evento workflow_dispatch
