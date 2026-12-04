@@ -361,6 +361,7 @@ jobs:
             --publish
 
       - name: Publicar o mesmo vídeo no Story do Instagram (noite)
+        id: story_noturno
         if: ${{ steps.pauta.outputs.seguir == 'sim' && needs.trava.outputs.publicar == 'true' }}
         continue-on-error: true
         env:
@@ -381,6 +382,13 @@ jobs:
           from src.previsao.publish.instagram import _cfg, base_url
           def checked(r):
               if not r.ok:
+                  try:
+                      erro = r.json().get("error", {})
+                  except ValueError:
+                      erro = {}
+                  code = erro.get("code")
+                  sub = erro.get("error_subcode")
+                  print("::error::Meta/GitHub HTTP", r.status_code, "code", code if isinstance(code, int) else "-", "subcode", sub if isinstance(sub, int) else "-")
                   raise RuntimeError("HTTP " + str(r.status_code) + "; sem repetir envio")
               return r.json()
           def main():
@@ -404,9 +412,13 @@ jobs:
               branch = os.environ["GITHUB_REF_NAME"]
               r = requests.get(gh,headers=ga,params={"ref":branch},timeout=25)
               if r.status_code != 404:
-                  checked(r)
-                  print("Story já reservado ou registrado; não repetir.")
-                  return
+                  recebido = checked(r)
+                  anterior = json.loads(base64.b64decode(recebido["content"]))
+                  if anterior.get("status") == "published" and anterior.get("media_id"):
+                      print("Story já confirmado, ID:", anterior["media_id"])
+                      return
+                  print("::error::Story anterior sem recibo confirmado; bloqueio anti-duplicação mantido. Estado:", anterior.get("status"))
+                  raise RuntimeError("Recibo pendente; consultar container antes de nova tentativa")
               state = {"date":day,"status":"reserved","run":os.environ["GITHUB_RUN_ID"]}
               sha = None
               def save():
@@ -435,9 +447,13 @@ jobs:
               for _ in range(30):
                   status = get(cid,"status_code").get("status_code")
                   if status == "FINISHED": break
-                  if status in ("ERROR","EXPIRED","PUBLISHED"): raise RuntimeError("Estado do container: "+status)
+                  if status in ("ERROR","EXPIRED","PUBLISHED"):
+                      print("::error::Estado do container de Story:", status)
+                      raise RuntimeError("Estado do container: "+status)
                   time.sleep(10)
-              else: raise RuntimeError("Processamento não confirmado")
+              else:
+                  print("::error::Story não atingiu FINISHED no prazo de consulta")
+                  raise RuntimeError("Processamento não confirmado")
               state["status"] = "publishing"
               save()
               mid = str(post(user+"/media_publish",{"creation_id":cid})["id"])
@@ -486,3 +502,9 @@ jobs:
               echo "apagando release $TAG"
               gh release delete "$TAG" --repo "${{ github.repository }}" --cleanup-tag --yes
             done
+
+      - name: Exigir confirmação do Story noturno
+        if: ${{ always() && steps.story_noturno.outcome == 'failure' }}
+        run: |
+          echo "::error::Story não confirmado; Reel preservado. Consultar recibo antes de tentar novamente."
+          exit 1
