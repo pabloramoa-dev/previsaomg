@@ -1,0 +1,70 @@
+name: Diagnóstico Meta — somente leitura
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/diagnostico_meta_leitura.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnostico:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests
+      - name: Consultar conta e códigos de erro sem publicar
+        env:
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          META_GRAPH_VERSION: ${{ vars.META_GRAPH_VERSION }}
+        run: |
+          python - <<'PY'
+          import os, json, re
+          import requests
+          token = os.environ.get("IG_ACCESS_TOKEN", "")
+          user = os.environ.get("IG_USER_ID", "")
+          version = os.environ.get("META_GRAPH_VERSION") or "v26.0"
+          if not token or not user.isdecimal() or not re.fullmatch(r"v\d+\.\d+", version):
+              raise SystemExit("Configuração ausente ou inválida; não consultar.")
+          family = "Instagram" if token.startswith("IG") else ("Facebook" if token.startswith("EAA") else "desconhecido")
+          print("Família do token:", family, "versão:", version)
+          host = "graph.instagram.com" if family == "Instagram" else "graph.facebook.com"
+          def query(label, host, path, fields):
+              try:
+                  response = requests.get("https://"+host+"/"+version+"/"+path,
+                      headers={"Authorization":"Bearer "+token}, params={"fields":fields}, timeout=25, allow_redirects=False)
+                  try:
+                      data = response.json()
+                  except ValueError:
+                      data = {}
+                  e = data.get("error") or {}
+                  report = {"consulta":label,"host":host,"http":response.status_code}
+                  if not response.ok:
+                      for k in ("code","error_subcode","is_transient"):
+                          if type(e.get(k)) in (int,bool):
+                              report[k] = e[k]
+                      if e.get("type") in ("OAuthException","IGApiException","GraphMethodException"):
+                          report["type"] = e["type"]
+                      message = str(e.get("message","")).lower()
+                      report["categoria"] = next((v for k,v in [("expired","expirado"),("session","sessão"),("permission","permissão"),("unsupported","objeto/método não suportado"),("access token","token"),("does not exist","objeto indisponível")] if k in message),"não classificado")
+                  else:
+                      report["conta_correta"] = str(data.get("id")) == user and str(data.get("username","")).casefold() == "previsaomg" if label.startswith("conta") else None
+                      if "status_code" in data:
+                          report["status_code"] = data["status_code"] if data["status_code"] in ("ERROR","EXPIRED","FINISHED","IN_PROGRESS","PUBLISHED") else "outro"
+                      if label == "identidade_token":
+                          report["identidade_disponível"] = bool(data.get("id"))
+                  print(json.dumps(report,ensure_ascii=False))
+                  return response.ok
+              except requests.RequestException as exc:
+                  print(label, type(exc).__name__)
+                  return False
+          query("conta_host_configurado", "graph.facebook.com", user, "id,username")
+          if host != "graph.facebook.com":
+              query("conta_host_do_token", host, user, "id,username")
+          query("identidade_token",host,"me","id")
+          
+          PY
