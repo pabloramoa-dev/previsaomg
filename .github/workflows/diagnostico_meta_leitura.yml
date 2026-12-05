@@ -49,7 +49,13 @@ jobs:
                               report[k] = e[k]
                       if e.get("type") in ("OAuthException","IGApiException","GraphMethodException"):
                           report["type"] = e["type"]
-                      message = str(e.get("message","")).lower()
+                      raw = str(e.get("message",""))
+                      raw = re.sub(r"(EAA|IGAA|IG)[A-Za-z0-9]{10,}", "[token]", raw)
+                      raw = re.sub(r"access_token=[^&\s]+", "access_token=[token]", raw)
+                      report["mensagem"] = raw[:240]
+                      for k in ("error_user_title","error_user_msg"):
+                          if e.get(k): report[k] = re.sub(r"(EAA|IGAA)[A-Za-z0-9]{10,}", "[token]", str(e[k]))[:200]
+                      message = raw.lower()
                       report["categoria"] = next((v for k,v in [("expired","expirado"),("session","sessão"),("permission","permissão"),("unsupported","objeto/método não suportado"),("access token","token"),("does not exist","objeto indisponível")] if k in message),"não classificado")
                   else:
                       report["conta_correta"] = str(data.get("id")) == user and str(data.get("username","")).casefold() == "previsaomg" if label.startswith("conta") else None
@@ -66,5 +72,7 @@ jobs:
           if host != "graph.facebook.com":
               query("conta_host_do_token", host, user, "id,username")
           query("identidade_token",host,"me","id")
+          query("identidade_token_nome",host,"me","id,name")
+          query("conta_so_id","graph.facebook.com",user,"id")
           
           PY
