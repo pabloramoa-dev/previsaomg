@@ -37,6 +37,7 @@ def test_400_de_upload_nao_e_auth():
 
 
 def _env(monkeypatch):
+    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
     monkeypatch.setenv("IG_USER_ID", "123")
     monkeypatch.setenv("IG_ACCESS_TOKEN", "EAAteste")
     monkeypatch.setenv("EXPECTED_IG_USERNAME", "previsaomg")
