@@ -367,9 +367,26 @@ jobs:
             --dedupe-key "${{ steps.pauta.outputs.dedupe_key }}" \
             --publish
 
+      # Versão exclusiva para Stories (FFmpeg, ~4 Mbps, faststart), validada
+      # com FFprobe e anexada ao mesmo Release. Se falhar, o Story não sai com
+      # o MP4 pesado do Reel; o Reel não é afetado.
+      - name: Gerar versão otimizada para Stories
+        id: story_mp4
+        if: ${{ success() && steps.pauta.outputs.seguir == 'sim' && needs.trava.outputs.publicar == 'true' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          python -m scripts.story_otimizado output/REEL.mp4 output/STORY.mp4
+          TAG="reel-noite-${{ github.run_id }}"
+          gh release upload "$TAG" output/STORY.mp4 --clobber
+          echo "url=https://github.com/${{ github.repository }}/releases/download/$TAG/STORY.mp4" >> "$GITHUB_OUTPUT"
+
       - name: Publicar o mesmo vídeo no Story do Instagram (noite)
         id: story_noturno
-        if: ${{ steps.pauta.outputs.seguir == 'sim' && needs.trava.outputs.publicar == 'true' }}
+        if: ${{ steps.pauta.outputs.seguir == 'sim' && needs.trava.outputs.publicar == 'true' && steps.story_mp4.outcome == 'success' }}
         continue-on-error: true
         env:
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
@@ -377,7 +394,7 @@ jobs:
           META_GRAPH_VERSION: ${{ vars.META_GRAPH_VERSION || 'v26.0' }}
           EXPECTED_IG_USERNAME: ${{ vars.EXPECTED_IG_USERNAME }}
           GH_TOKEN: ${{ github.token }}
-          STORY_VIDEO_URL: ${{ steps.media.outputs.url }}
+          STORY_VIDEO_URL: ${{ steps.story_mp4.outputs.url }}
         run: |
           python - <<'PY'
           import base64, json, os, subprocess, time
@@ -399,7 +416,7 @@ jobs:
                   raise RuntimeError("HTTP " + str(r.status_code) + "; sem repetir envio")
               return r.json()
           def main():
-              video = Path("output/REEL.mp4")
+              video = Path("output/STORY.mp4")
               dur = float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","csv=p=0",str(video)], text=True).strip())
               if not 3 <= dur <= 60:
                   raise RuntimeError("Duração incompatível com Story; Reel preservado")
@@ -511,7 +528,7 @@ jobs:
             done
 
       - name: Exigir confirmação do Story noturno
-        if: ${{ always() && steps.story_noturno.outcome == 'failure' }}
+        if: ${{ always() && (steps.story_noturno.outcome == 'failure' || steps.story_mp4.outcome == 'failure') }}
         run: |
           echo "::error::Story não confirmado; Reel preservado. Consultar recibo antes de tentar novamente."
           exit 1

@@ -367,10 +367,27 @@ jobs:
             --dedupe-key "${{ steps.pauta.outputs.dedupe_key }}" \
             --publish
 
+      # Versão exclusiva para Stories (FFmpeg, ~4 Mbps, faststart), validada
+      # com FFprobe e anexada ao mesmo Release. Se falhar, o Story não sai com
+      # o MP4 pesado do Reel; o Reel não é afetado.
+      - name: Gerar versão otimizada para Stories
+        id: story_mp4
+        if: ${{ success() && steps.pauta.outputs.seguir == 'sim' && needs.trava.outputs.publicar == 'true' }}
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg)
+          python -m scripts.story_otimizado output/REEL.mp4 output/STORY.mp4
+          TAG="reel-${{ github.run_id }}"
+          gh release upload "$TAG" output/STORY.mp4 --clobber
+          echo "url=https://github.com/${{ github.repository }}/releases/download/$TAG/STORY.mp4" >> "$GITHUB_OUTPUT"
+
       # Bira de manhã: o mesmo MP4 do Reel vai também para os Stories.
       # Falha aqui não desfaz o Reel; o registro impede Story repetido.
       - name: Publicar o mesmo vídeo nos Stories
-        if: ${{ success() && steps.pauta.outputs.seguir == 'sim' && needs.trava.outputs.publicar == 'true' }}
+        if: ${{ success() && steps.story_mp4.outcome == 'success' && steps.pauta.outputs.seguir == 'sim' && needs.trava.outputs.publicar == 'true' }}
         continue-on-error: true
         env:
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
@@ -379,7 +396,7 @@ jobs:
           EXPECTED_IG_USERNAME: ${{ vars.EXPECTED_IG_USERNAME }}
         run: |
           python -m scripts.publicar_story \
-            --video-url "${{ steps.media.outputs.url }}" \
+            --video-url "${{ steps.story_mp4.outputs.url }}" \
             --chave "${{ steps.pauta.outputs.dedupe_key }}" \
             --registro data/stories.json
 
