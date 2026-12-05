@@ -137,7 +137,14 @@ jobs:
           atrasado = not manual and situacao == 'atrasado'
           cedo = not manual and situacao == 'cedo'
 
-          pular = 'sim' if ((ja and not ignorar) or atrasado or cedo) else 'nao'
+          # Trava de autorização da Meta (scripts/meta_credenciais.py): erro de
+          # token/permissão não se resolve repetindo. Disparo automático encerra
+          # aqui, sem falar com a Meta; o manual segue e verifica de novo.
+          trava_auth = (not manual) and pathlib.Path('data/meta_auth_bloqueio.json').exists()
+          if trava_auth:
+              print('::error title=Publicação suspensa::Trava de autorização da Meta ativa '
+                    '(data/meta_auth_bloqueio.json). Renove o token e rode o Health.')
+          pular = 'sim' if ((ja and not ignorar) or atrasado or cedo or trava_auth) else 'nao'
           print(f'hoje={hoje} agora={agora:%H:%M} pular={pular} '
                 f'publicar={publicar} publicacoes_hoje={len(ja)} '
                 f'janela={abertura:%H:%M}-{fim:%H:%M} situacao={situacao} '
@@ -318,7 +325,7 @@ jobs:
           IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
           META_GRAPH_VERSION: ${{ vars.META_GRAPH_VERSION || 'v26.0' }}
           EXPECTED_IG_USERNAME: ${{ vars.EXPECTED_IG_USERNAME }}
-        run: python -c "from src.previsao.publish.instagram import verify_destination; print('destino:',verify_destination().get('username'))"
+        run: python -m scripts.meta_credenciais verificar
 
       - name: Exigir repositório público para o Release que a Meta vai baixar
         if: ${{ steps.pauta.outputs.seguir == 'sim' && needs.trava.outputs.publicar == 'true' }}
@@ -473,10 +480,10 @@ jobs:
         if: ${{ always() && steps.pauta.outputs.seguir == 'sim' }}
         run: |
           set -euo pipefail
-          test -f data/editorial_queue.json || { echo "sem fila para persistir"; exit 0; }
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/editorial_queue.json
+          [ -f data/editorial_queue.json ] && git add data/editorial_queue.json
+          git add -A data/meta_auth_bloqueio.json 2>/dev/null || true
           if git diff --cached --quiet; then
             echo "fila sem mudanca"
             exit 0

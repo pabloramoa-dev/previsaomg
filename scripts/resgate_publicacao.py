@@ -243,6 +243,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--cron", default=os.environ.get("SCHEDULE_CRON", ""))
     a = ap.parse_args(argv)
 
+    # Erro de autorização da Meta não se resolve repetindo: com a trava
+    # ativa, o resgate não dispara nada (aviso administrativo e sai).
+    if Path("data/meta_auth_bloqueio.json").exists():
+        print("::error title=Resgate suspenso::Trava de autorização da Meta ativa "
+              "(data/meta_auth_bloqueio.json). Renove o token e rode o Health.")
+        resumo("### Resgate suspenso\n\nTrava de autorização da Meta ativa; nenhum turno disparado.")
+        return 1
+
     agora = datetime.now(tz=FUSO)
     dia = agora.date().isoformat()
     turno, motivo = escolher_turno(agora, a.evento, a.cron)

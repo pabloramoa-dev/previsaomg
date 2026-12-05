@@ -1,14 +1,14 @@
 name: Health — conexão com a Meta
 on:
   schedule:
-    - cron: '37 12 * * 1'   # toda segunda; não publica nada
+    - cron: '17 8 * * *'    # todo dia 05h17 (Brasília), antes do Reel das 6h; não publica nada
   workflow_dispatch:
   push:
     branches: [main]
     paths:
       - '.github/workflows/token_health.yml'
 permissions:
-  contents: read
+  contents: write
 jobs:
   meta-health:
     runs-on: ubuntu-latest
@@ -47,6 +47,27 @@ jobs:
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as summary:
               summary.write('## Conexão com a Meta\n\n'+json.dumps(report,indent=2)+'\n')
           PY
+      - name: Diagnóstico diário das credenciais e trava de autorização
+        if: always()
+        env:
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          META_GRAPH_VERSION: ${{ vars.META_GRAPH_VERSION || 'v26.0' }}
+          EXPECTED_IG_USERNAME: ${{ vars.EXPECTED_IG_USERNAME }}
+        run: |
+          set +e
+          python -m scripts.meta_credenciais verificar
+          rc=$?
+          set -e
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A data/meta_auth_bloqueio.json 2>/dev/null || true
+          if ! git diff --cached --quiet; then
+            git commit -m "Trava de autorização Meta: estado após Health ${{ github.run_id }} [skip ci]"
+            git pull --rebase --autostash origin "$GITHUB_REF_NAME"
+            git push origin "HEAD:$GITHUB_REF_NAME"
+          fi
+          exit $rc
       - name: Tipo e validade do token (sem revelar)
         if: always()
         env:
