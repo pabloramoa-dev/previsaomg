@@ -664,7 +664,7 @@ html, body {{ width: 1080px; height: 1920px; overflow: hidden; background: {NAVY
 .tk-faixa {{ position: absolute; top: 36px; left: 0; right: 0; height: 78px; display: flex; background-color: #ffffff; border-top: 5px solid {PT}; border-bottom: 5px solid {PT}; }}
 .tk-rot {{ flex: 0 0 auto; display: flex; align-items: center; padding: 0 22px; background-color: {RED}; color: #ffffff; font-family: "BarlowC", sans-serif; font-size: 42px; border-right: 5px solid {PT}; }}
 .tk-janela {{ position: relative; flex: 1; overflow: hidden; }}
-#tk-trilho {{ position: absolute; left: 0; top: 0; height: 68px; line-height: 70px; white-space: nowrap; font-family: "BarlowCB", sans-serif; font-size: 42px; color: {PT}; }}
+#tk-trilho {{ position: absolute; left: 0; top: 0; width: max-content; height: 68px; line-height: 70px; white-space: nowrap; font-family: "BarlowCB", sans-serif; font-size: 42px; color: {PT}; }}
 #tk-trilho b {{ color: {TEAL}; }}
 #lt {{ position: absolute; left: 480px; top: 1330px; z-index: 330; }}
 .lt-nome {{ display: block; background-color: #ffffff; color: {PT}; font-family: "BarlowC", sans-serif; font-size: 64px; padding: 4px 20px 0; box-shadow: 10px 10px 0 {TEAL}; white-space: nowrap; }}
@@ -846,11 +846,14 @@ html, body {{ width: 1080px; height: 1920px; overflow: hidden; background: {NAVY
   tl.fromTo("#hud-ponto", {{ opacity: 1 }}, {{ opacity: 0.15, duration: 0.45, repeat: nPisca * 2 - 1, yoyo: true, ease: "steps(1)" }}, 0);
   tl.fromTo("#hud", {{ y: -140 }}, {{ y: 0, duration: 0.4, ease: "back.out(1.6)" }}, 0);
   var trilho = document.getElementById("tk-trilho");
-  // Limite de leitura: nunca acelerar o ticker para encaixar textos longos.
-  // 80 px/s no canvas de 1080 px; manter a timeline finita e linear.
-  var tickerMaxPxPorSegundo = 80;
-  var tickerDistancia = Math.min(trilho.scrollWidth / 2, tickerMaxPxPorSegundo * D.dur);
-  tl.fromTo(trilho, {{ x: 0 }}, {{ x: -tickerDistancia, duration: D.dur, ease: "none" }}, 0);
+  // Leitura confortável: 30 px/s (1 pixel por quadro a 30 fps).
+  // Animar left em pixels inteiros evita a reamostragem de texto por transform.
+  // Não acelerar, reiniciar ou encurtar a duração para encaixar todo o texto.
+  var tickerMaxPxPorSegundo = 30;
+  var tickerDistancia = Math.floor(Math.min(trilho.scrollWidth / 2, tickerMaxPxPorSegundo * D.dur));
+  if (tickerDistancia > 0) {{
+    tl.fromTo(trilho, {{ left: 0 }}, {{ left: -tickerDistancia, duration: tickerDistancia / tickerMaxPxPorSegundo, ease: "none", snap: {{ left: 1 }} }}, 0);
+  }}
 
   // 9) LOWER THIRD — entra e sai
   tl.fromTo("#lt-nome", {{ xPercent: -120, opacity: 0 }}, {{ xPercent: 0, opacity: 1, duration: 0.35, ease: "power3.out" }}, 0.5);
