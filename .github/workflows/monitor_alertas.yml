@@ -1,9 +1,7 @@
-name: Monitorar avisos oficiais de Minas Gerais
+name: Alerta diário — 10h BRT
 on:
   schedule:
-    - cron: '0 10 * * *'
-    - cron: '0 14 * * *'
-    - cron: '0 22 * * *'
+    - cron: '0 13 * * *' # 10h de Brasília (UTC-3)
   workflow_dispatch:
     inputs:
       publicar:
