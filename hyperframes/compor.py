@@ -847,12 +847,12 @@ html, body {{ width: 1080px; height: 1920px; overflow: hidden; background: {NAVY
   tl.fromTo("#hud", {{ y: -140 }}, {{ y: 0, duration: 0.4, ease: "back.out(1.6)" }}, 0);
   var trilho = document.getElementById("tk-trilho");
   // Leitura confortável: 30 px/s (1 pixel por quadro a 30 fps).
-  // Animar left em pixels inteiros evita a reamostragem de texto por transform.
+  // Animar transform x evita reflow e saltos do layout no HyperFrames.
   // Não acelerar, reiniciar ou encurtar a duração para encaixar todo o texto.
   var tickerMaxPxPorSegundo = 30;
   var tickerDistancia = Math.floor(Math.min(trilho.scrollWidth / 2, tickerMaxPxPorSegundo * D.dur));
   if (tickerDistancia > 0) {{
-    tl.fromTo(trilho, {{ left: 0 }}, {{ left: -tickerDistancia, duration: tickerDistancia / tickerMaxPxPorSegundo, ease: "none", snap: {{ left: 1 }} }}, 0);
+    tl.fromTo(trilho, {{ x: 0 }}, {{ x: -tickerDistancia, duration: tickerDistancia / tickerMaxPxPorSegundo, ease: "none", force3D: true }}, 0);
   }}
 
   // 9) LOWER THIRD — entra e sai
