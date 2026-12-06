@@ -101,8 +101,12 @@ def _ler_remoto(repo: str, caminho: str):
     try:
         bruto = _gh("api", f"repos/{repo}/contents/{caminho}?ref=main",
                     "-H", "Accept: application/vnd.github.raw")
-    except subprocess.CalledProcessError:
-        return None
+    except subprocess.CalledProcessError as exc:
+        # Só ausência real do arquivo permite tratar o turno como pendente.
+        # Falha de rede, autorização ou rate limit não pode causar duplicação.
+        if "HTTP 404" in (exc.stderr or ""):
+            return None
+        raise RuntimeError(f"Não foi possível verificar registro de publicação: {caminho}") from exc
     return json.loads(bruto)
 
 
