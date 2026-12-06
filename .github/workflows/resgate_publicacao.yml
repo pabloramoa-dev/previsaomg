@@ -5,11 +5,16 @@ name: Resgate de publicação
 # acompanha a execução e termina VERMELHO se a Meta não confirmar. Nunca
 # publica previsão vencida; a trava anti-duplicação do Reel continua valendo.
 on:
+  workflow_run:
+    workflows: ["Reel da manhã","Reel da noite"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
   # Disparo externo opcional (cron-job.org): POST /dispatches {"event_type":"resgate"}.
   repository_dispatch:
     types: [resgate]
   schedule:
+    - cron: '40 9 * * *'  # 06:40 BRT: resgate cedo
     - cron: '40 10 * * *'  # 07:40 America/Sao_Paulo
     - cron: '40 11 * * *'  # 08:40 America/Sao_Paulo
     - cron: '40 21 * * *'  # 18:40 America/Sao_Paulo
@@ -21,7 +26,7 @@ permissions:
 
 jobs:
   resgatar:
-    if: vars.AUTOMATION_ENABLED != 'false'
+    if: ${{ vars.AUTOMATION_ENABLED != 'false' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'failure' && (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'repository_dispatch'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 85
     concurrency:
