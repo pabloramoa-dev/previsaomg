@@ -1,0 +1,20 @@
+name: Resgate pontual da manhã 06-12-2026
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/resgate-pontual-2026-12-06.yml'
+permissions:
+  actions: write
+  contents: read
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Solicitar boletim atualizado apenas nesta data
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          test "$(TZ=America/Sao_Paulo date +%F)" = "2026-12-06" || exit 0
+          gh workflow run reel_manha.yml --ref main -f publicar=true -f ignorar_trava=false
