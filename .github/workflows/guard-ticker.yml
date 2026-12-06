@@ -1,0 +1,19 @@
+name: Proteção contra regressão do rodapé
+on:
+  push:
+    branches: [main]
+    paths: ['hyperframes/**', 'tests/test_ticker_regression.py', '.github/workflows/guard-ticker.yml']
+  pull_request:
+    paths: ['hyperframes/**', 'tests/test_ticker_regression.py', '.github/workflows/guard-ticker.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ticker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -p test_ticker_regression.py -v
