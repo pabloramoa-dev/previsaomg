@@ -260,8 +260,25 @@ def main(argv: list[str] | None = None) -> int:
     turno, motivo = escolher_turno(agora, a.evento, a.cron)
     if turno is None:
         resumo(f"### Resgate sem ação\n\n{motivo}")
-        # Cron entregue fora da janela é falha do agendador: avisa em vermelho.
-        return 1 if a.evento == "schedule" else 0
+        if a.evento != "schedule":
+            return 0
+        # Cron atrasado (o GitHub chega a atrasar horas). Só é vermelho se o
+        # turno a que ele se referia ficou de fato SEM publicação; se já saiu,
+        # o atraso não teve consequência e o resgate encerra verde.
+        alvo = turno_do_cron(a.cron)
+        if alvo:
+            from datetime import timedelta
+            ref = agora if not (alvo == "noite" and agora.hour < 12) else agora - timedelta(days=1)
+            try:
+                feito = publicado_no_canal(a.repo, alvo, ref.date().isoformat())
+            except Exception as exc:  # leitura do registro falhou: não mascarar
+                print(f"::warning::registro de publicação ilegível: {type(exc).__name__}")
+                feito = None
+            if feito:
+                resumo(f"- turno {alvo} de {ref:%d/%m} já publicado: media_id `{feito.get('media_id')}`")
+                return 0
+        print("::error::cron atrasado e o turno correspondente ficou sem publicação")
+        return 1
 
     ja = publicado_no_canal(a.repo, turno, dia)
     if ja:
