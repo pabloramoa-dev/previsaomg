@@ -268,7 +268,10 @@ def main(argv: list[str] | None = None) -> int:
         alvo = turno_do_cron(a.cron)
         if alvo:
             from datetime import timedelta
-            ref = agora if not (alvo == "noite" and agora.hour < 12) else agora - timedelta(days=1)
+            # Dia do turno a que o cron se referia: o último cuja janela JÁ
+            # abriu (manhã antes das 06h ou noite antes das 17h50 = ontem).
+            abertura = (6, 0) if alvo == "manha" else (17, 50)
+            ref = agora if (agora.hour, agora.minute) >= abertura else agora - timedelta(days=1)
             try:
                 feito = publicado_no_canal(a.repo, alvo, ref.date().isoformat())
             except Exception as exc:  # leitura do registro falhou: não mascarar

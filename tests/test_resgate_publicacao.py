@@ -171,3 +171,17 @@ def test_cron_atrasado_com_turno_perdido_fica_vermelho(monkeypatch):
     monkeypatch.setattr(R, "publicado_no_canal", lambda *a: None)
     monkeypatch.setattr(R, "datetime", type("D", (), {"now": staticmethod(lambda tz=None: em(0, 46, 28))}))
     assert R.main(["--repo", "x/y", "--evento", "schedule", "--cron", "10 22 * * *"]) == 1
+
+
+def test_cron_da_manha_entregue_de_madrugada_confere_a_manha_de_ontem(monkeypatch):
+    """00:09 BRT: cron da manhã chegou ~15h atrasado. Confere a manhã de ONTEM."""
+    if hasattr(R, "trava_meta_remota"):
+        monkeypatch.setattr(R, "trava_meta_remota", lambda repo: None)
+    vistos = []
+    def pub(repo, turno, dia):
+        vistos.append((turno, dia))
+        return {"media_id": "9"}
+    monkeypatch.setattr(R, "publicado_no_canal", pub)
+    monkeypatch.setattr(R, "datetime", type("D", (), {"now": staticmethod(lambda tz=None: em(0, 9, 28))}))
+    assert R.main(["--repo", "x/y", "--evento", "schedule", "--cron", "40 11 * * *"]) == 0
+    assert vistos == [("manha", "2026-11-27")]
