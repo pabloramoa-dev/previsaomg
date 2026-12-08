@@ -3,6 +3,18 @@
   "status": "partial",
   "errors": [
     {
+      "media_id": "17920403190518323",
+      "error": "HTTPError"
+    },
+    {
+      "media_id": "18119460941130032",
+      "error": "HTTPError"
+    },
+    {
+      "media_id": "18233674783328425",
+      "error": "HTTPError"
+    },
+    {
       "media_id": "17995405355863760",
       "error": "HTTPError"
     },
@@ -125,85 +137,9 @@
     {
       "media_id": "18575323942079984",
       "error": "HTTPError"
-    },
-    {
-      "media_id": "18127228952474267",
-      "error": "HTTPError"
-    },
-    {
-      "media_id": "17993442564088110",
-      "error": "HTTPError"
-    },
-    {
-      "media_id": "18119737820118065",
-      "error": "HTTPError"
-    },
-    {
-      "media_id": "18141560140651408",
-      "error": "HTTPError"
-    },
-    {
-      "media_id": "17962956978013606",
-      "error": "HTTPError"
-    },
-    {
-      "media_id": "18346452946272093",
-      "error": "HTTPError"
-    },
-    {
-      "media_id": "18133150303793650",
-      "error": "HTTPError"
-    },
-    {
-      "media_id": "18103689995647690",
-      "error": "HTTPError"
-    },
-    {
-      "media_id": "17946471825097193",
-      "error": "HTTPError"
-    },
-    {
-      "media_id": "18138745690741696",
-      "error": "HTTPError"
-    },
-    {
-      "media_id": "18116073560169713",
-      "error": "HTTPError"
-    },
-    {
-      "media_id": "18391692811226523",
-      "error": "HTTPError"
-    },
-    {
-      "media_id": "18034353998919989",
-      "error": "HTTPError"
-    },
-    {
-      "media_id": "18118517159041548",
-      "error": "HTTPError"
-    },
-    {
-      "media_id": "17945772663145360",
-      "error": "HTTPError"
-    },
-    {
-      "media_id": "18115506719573253",
-      "error": "HTTPError"
-    },
-    {
-      "media_id": "17955649383341258",
-      "error": "HTTPError"
-    },
-    {
-      "media_id": "18078375158583959",
-      "error": "HTTPError"
-    },
-    {
-      "media_id": "17978191527175510",
-      "error": "HTTPError"
     }
   ],
-  "updated_at": "2026-12-06T22:24:01.619347+00:00",
+  "updated_at": "2026-12-08T04:26:33.980945+00:00",
   "account": "previsaomg",
   "comparacao_semanal_ganchos": []
 }
