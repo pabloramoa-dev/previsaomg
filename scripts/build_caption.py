@@ -26,7 +26,21 @@ def main() -> None:
 
     saida = Path(args.saida)
     saida.parent.mkdir(parents=True, exist_ok=True)
-    saida.write_text(build_caption(snapshot, item), encoding='utf-8')
+    texto = None
+    try:  # Boletim útil: a legenda repete os mesmos fatos do vídeo
+        from src.previsao.editorial import boletim_util as _bu
+        formato = (item or {}).get('format')
+        if item and _bu.aplica(formato):
+            from src.previsao.publish import caption as _cap
+            assinatura = _cap.assinatura()
+            tags = _cap.hashtags(formato)
+            texto = _bu.legenda_util(snapshot, _bu.gerar(snapshot, formato),
+                                     _bu.FORMATOS_BASE[formato], assinatura, tags)
+            if len(texto) > 2200:
+                texto = None
+    except Exception as _erro:
+        print(f'[boletim_util] legenda antiga ({_erro!r})')
+    saida.write_text(texto or build_caption(snapshot, item), encoding='utf-8')
     print(saida)
 
 

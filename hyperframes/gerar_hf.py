@@ -276,6 +276,9 @@ def narrar(batidas, personagem, work):
     return json.loads((work / 'segs.json').read_text())
 
 
+_BOLETIM = {'ativo': False}
+
+
 def preparar(personagem, out, snapshot=None, formato='antes_de_sair', topico=None):
     out = Path(out).resolve()
     work = out.parent / ('work_' + personagem)
@@ -295,6 +298,17 @@ def preparar(personagem, out, snapshot=None, formato='antes_de_sair', topico=Non
         from src.previsao.editorial.formats import prepare
         snap, demo = snapshot, False
         batidas = prepare(snapshot, formato, topic=topico)['beats']
+        # Boletim útil (10/12/2026): chuva com horário, sensação, quadro enxuto.
+        # BOLETIM_UTIL=0 volta ao roteiro antigo; qualquer erro também volta.
+        _BOLETIM['ativo'] = False
+        try:
+            from src.previsao.editorial import boletim_util as _bu
+            if _bu.aplica(formato):
+                batidas = _bu.gerar(snapshot, formato)
+                _BOLETIM['ativo'] = True
+                print('[boletim_util] roteiro útil aplicado')
+        except Exception as _erro:
+            print(f'[boletim_util] falhou ({_erro!r}); usando o roteiro antigo')
 
     # 1) voz -> linha do tempo real (com o mesmo corte editorial do Manim)
     segs = narrar(batidas, personagem, work)
@@ -357,7 +371,9 @@ def preparar(personagem, out, snapshot=None, formato='antes_de_sair', topico=Non
         'data_previsao': bloco.get('date') or data_iso,
         'hora': f'{int(hora_alvo):02d}:00',
         'ceu': ceu_do_dia(locs),
-        'cidades': cinco_regioes(locs, data_previsao=bloco.get('date')),
+        'cidades': (next((b['dados']['cidades'] for b in batidas if b.get('tipo') == 'resumo' and (b.get('dados') or {}).get('cidades')), None)
+                    if _BOLETIM['ativo'] and not demo else None) or cinco_regioes(locs, data_previsao=bloco.get('date')),
+        'boletim_util': _BOLETIM['ativo'] and not demo,
         'batidas': [dict(b, ini=tempos[i][0], fim=tempos[i][1]) for i, b in enumerate(batidas)],
         'cenas': cenas, 'cortes': cortes, 'transicoes': trans,
         'palavras': palavras,

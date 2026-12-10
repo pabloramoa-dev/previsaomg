@@ -409,6 +409,24 @@ def cena_numero(p, cena, bat):
     return _scene(cena, p, bg, miolo)
 
 
+def _metricas_util(c, metric):
+    """Quadro do boletim útil: sensação (se houver) e chuva com a hora."""
+    partes = []
+    if c.get("sensacao") is not None:
+        partes.append(f'<span>SENSAÇÃO <b>{metric(c, "sensacao", "°")}</b></span>')
+    if c.get("prob_chuva") is not None:
+        chuva = metric(c, "prob_chuva", "%")
+    elif isinstance(c.get("chuva_mm"), (int, float)):
+        chuva = "SEM CHUVA" if c["chuva_mm"] < 1 else metric(c, "chuva_mm", " mm", 0)
+    else:
+        chuva = "—"
+    if c.get("hora_chuva"):
+        chuva += " · " + str(c["hora_chuva"]).upper()
+    rotulo = "" if chuva == "SEM CHUVA" else "CHUVA "
+    partes.append(f'<span>{rotulo}<b>{esc(chuva)}</b></span>')
+    return "".join(partes)
+
+
 def cena_quadro(p, cena, bat):
     res = bat[cena["batidas"][0]]
     cidades = res["dados"]["cidades"]
@@ -424,6 +442,8 @@ def cena_quadro(p, cena, bat):
     so_volume = not tem("prob_chuva") and not tem("vento_kmh")
 
     def metricas(c):
+        if p.get("boletim_util"):
+            return _metricas_util(c, metric)
         if so_volume:
             return (f'<span>CHUVA <b>{metric(c, "chuva_mm", " mm", 1)}</b></span>'
                     f'<span>VENTO <b>{metric(c, "vento_medio_kmh", " km/h")}</b></span>')
