@@ -306,3 +306,19 @@ def test_met_no_vira_principal_se_o_open_meteo_inteiro_cair(collected, tier1_loc
     documento = snap.build(caidos, tier1_locations)
     assert documento["forecast"]["primary_model"] == "met_no"
     assert documento["forecast"]["today"]["locations"]
+
+
+def test_formato_complete_traz_sensacao_uv_e_umidade():
+    """MET `complete` (10/12/2026): sensação, UV de céu claro e umidade viram campos diários."""
+    from datetime import datetime, timedelta, timezone
+    t0 = datetime(2026, 12, 10, 12, tzinfo=timezone.utc)
+    serie = [{"time": (t0 + timedelta(hours=i)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "data": {"instant": {"details": {"air_temperature": 30 + i % 3,
+                                               "apparent_air_temperature": 34 + i % 3,
+                                               "ultraviolet_index_clear_sky": i % 12,
+                                               "relative_humidity": 40 + i}},
+                       "next_1_hours": {"details": {"precipitation_amount": 0}}}} for i in range(24)]
+    d = met_no.to_open_meteo_shape({"properties": {"timeseries": serie}})["daily"]
+    assert d["apparent_temperature_max"][0] >= 34
+    assert d["uv_index_max"][0] >= 8
+    assert d["relative_humidity_2m_min"][0] == 40

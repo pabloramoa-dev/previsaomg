@@ -113,6 +113,8 @@ def to_open_meteo_shape(payload: dict[str, Any]) -> dict[str, Any]:
     hourly: dict[str, list[Any]] = {
         "time": [], "temperature_2m": [], "precipitation": [],
         "weather_code": [], "cloud_cover": [], "wind_speed_10m": [],
+        # Formato `complete` (10/12/2026): sensação, UV de céu claro e umidade.
+        "apparent_temperature": [], "uv_index": [], "relative_humidity_2m": [],
     }
     por_dia: dict[str, dict[str, Any]] = {}
 
@@ -128,6 +130,9 @@ def to_open_meteo_shape(payload: dict[str, Any]) -> dict[str, Any]:
         temperature = _num(details.get("air_temperature"))
         cloud = _num(details.get("cloud_area_fraction"))
         wind_ms = _num(details.get("wind_speed"))
+        aparente = _num(details.get("apparent_air_temperature"))
+        uv = _num(details.get("ultraviolet_index_clear_sky"))
+        umidade = _num(details.get("relative_humidity"))
         rain = _num((next_hour.get("details") or {}).get("precipitation_amount"))
         code = symbol_to_weather_code((next_hour.get("summary") or {}).get("symbol_code"))
 
@@ -137,9 +142,19 @@ def to_open_meteo_shape(payload: dict[str, Any]) -> dict[str, Any]:
         hourly["weather_code"].append(code)
         hourly["cloud_cover"].append(cloud)
         hourly["wind_speed_10m"].append(round(wind_ms * 3.6, 1) if wind_ms is not None else None)
+        hourly["apparent_temperature"].append(aparente)
+        hourly["uv_index"].append(uv)
+        hourly["relative_humidity_2m"].append(umidade)
 
         bucket = por_dia.setdefault(day, {"temps": [], "rain": 0.0, "tem_chuva": False,
-                                          "codes": [], "ventos": []})
+                                          "codes": [], "ventos": [],
+                                          "aparente": [], "uv": [], "umid": []})
+        if aparente is not None:
+            bucket["aparente"].append(aparente)
+        if uv is not None:
+            bucket["uv"].append(uv)
+        if umidade is not None:
+            bucket["umid"].append(umidade)
         if wind_ms is not None:
             bucket["ventos"].append(wind_ms * 3.6)
         if temperature is not None:
@@ -153,6 +168,7 @@ def to_open_meteo_shape(payload: dict[str, Any]) -> dict[str, Any]:
     daily: dict[str, list[Any]] = {
         "time": [], "temperature_2m_max": [], "temperature_2m_min": [],
         "precipitation_sum": [], "weather_code": [], "wind_speed_10m_max": [],
+        "apparent_temperature_max": [], "uv_index_max": [], "relative_humidity_2m_min": [],
     }
     for day in sorted(por_dia):
         bucket = por_dia[day]
@@ -165,7 +181,16 @@ def to_open_meteo_shape(payload: dict[str, Any]) -> dict[str, Any]:
         daily["weather_code"].append(max(bucket["codes"]) if bucket["codes"] else None)
         # Vento SUSTENTADO maximo (a met.no nao da rajada nesta latitude).
         daily["wind_speed_10m_max"].append(round(max(bucket["ventos"]), 1) if bucket["ventos"] else None)
+        daily["apparent_temperature_max"].append(round(max(bucket["aparente"]), 1) if bucket["aparente"] else None)
+        daily["uv_index_max"].append(round(max(bucket["uv"]), 1) if bucket["uv"] else None)
+        daily["relative_humidity_2m_min"].append(round(min(bucket["umid"])) if bucket["umid"] else None)
 
+    # Campo que a resposta não trouxe (ex.: formato `compact`) fica AUSENTE, não zero.
+    for bloco in (daily, hourly):
+        for chave in ("apparent_temperature_max", "uv_index_max", "relative_humidity_2m_min",
+                      "apparent_temperature", "uv_index", "relative_humidity_2m"):
+            if chave in bloco and all(v is None for v in bloco[chave]):
+                del bloco[chave]
     return {"daily": daily, "hourly": hourly}
 
 

@@ -48,6 +48,17 @@ def main() -> None:
     if event_path.exists():
         document["events"] = (yaml.safe_load(event_path.read_text()) or {}).get("events", [])
 
+    # Segunda fonte (10/12/2026): previsão oficial do INMET por município —
+    # período da chuva, umidade mínima e rajadas. Falha não derruba a coleta.
+    try:
+        from src.previsao import estado as _estado
+        from src.previsao.collectors import inmet_previsao
+        _ua = f"{_estado.handle()}/1.0 github.com/{_estado.carregar()['repo']}"
+        _n = inmet_previsao.anexar(document, inmet_previsao.coletar(locations, user_agent=_ua))
+        print(f"inmet_previsao: {_n} locais/dia com resumo oficial")
+    except Exception as _erro:
+        print(f"inmet_previsao: indisponível ({_erro!r})")
+
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(document, ensure_ascii=False, indent=2), encoding="utf-8")

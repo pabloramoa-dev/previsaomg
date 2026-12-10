@@ -30,7 +30,7 @@ sources:
     layer: previsao
     enabled: true
     role: principal
-    endpoint: "https://api.met.no/weatherapi/locationforecast/2.0/compact"
+    endpoint: "https://api.met.no/weatherapi/locationforecast/2.0/complete"   # sensação, UV e umidade (10/12/2026)
     user_agent: auto                 # "<handle>/1.0 github.com/<repo>", de estado.yaml
     timeout_seconds: 20
     retries: 2

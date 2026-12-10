@@ -424,6 +424,8 @@ def _metricas_util(c, metric):
         chuva += " · " + str(c["hora_chuva"]).upper()
     rotulo = "" if chuva == "SEM CHUVA" else "CHUVA "
     partes.append(f'<span>{rotulo}<b>{esc(chuva)}</b></span>')
+    if isinstance(c.get("umidade_min"), (int, float)) and c["umidade_min"] <= 30:
+        partes.append(f'<span>UMIDADE <b>{c["umidade_min"]}%</b></span>')
     return "".join(partes)
 
 

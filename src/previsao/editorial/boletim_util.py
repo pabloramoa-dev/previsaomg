@@ -150,10 +150,21 @@ def pico(loc, data, agora, com_prob):
     return _pico_horario(loc, data, agora)
 
 
+PER_FALA = {'manha': 'pela manhã', 'tarde': 'à tarde', 'noite': 'à noite', 'dia': 'ao longo do dia'}
+UMIDADE_SECA = 30
+
+
+def _inmet_chuva(loc):
+    """Períodos em que a previsão oficial do INMET indica chuva (segunda fonte)."""
+    return list((loc.get('inmet') or {}).get('chuva_periodos') or [])
+
+
 def chove(loc, com_prob):
     if com_prob:
         return (consenso(loc, 'rain_probability_pct') or 0) >= CHUVA_PROB
-    return _n(loc.get('rain_mm')) and loc['rain_mm'] >= CHUVA_MM
+    mm = loc.get('rain_mm') if _n(loc.get('rain_mm')) else 0
+    # MET com volume relevante, ou MET com algum volume confirmado pelo INMET
+    return mm >= CHUVA_MM or (mm >= CHUVA_MM_HORA and bool(_inmet_chuva(loc)))
 
 
 def grupos_de_chuva(locs, data, agora, destaque_ids=()):
@@ -174,6 +185,10 @@ def grupos_de_chuva(locs, data, agora, destaque_ids=()):
             jan = (f'{picos[0]:02d}:00', f'{min(picos[-1] + 1, 23):02d}:00')
         elif picos:
             jan = ('dia', None)
+        else:   # sem horário na MET: usa o período do resumo oficial do INMET
+            pers = [q for l in membros for q in _inmet_chuva(l)]
+            if pers:
+                jan = ('periodo', max(set(pers), key=lambda q: (pers.count(q), -list(PER_FALA).index(q))))
         nomes = [NOMES_CURTOS.get(l['name'], l['name']) for l in membros[:3]]
         grupos.append({'tipo': rotulo, 'nomes': nomes, 'janela': jan, 'n': len(membros)})
     return grupos, com_prob
@@ -201,6 +216,11 @@ def enriquecer(cidades, locs, data, agora):
             h = pico(loc, data, agora, com_prob)
             if h is not None:
                 c['hora_chuva'] = f'{h}h'
+            elif _inmet_chuva(loc):
+                c['hora_chuva'] = _inmet_chuva(loc)[0].replace('manha', 'manhã')
+        u = (loc.get('inmet') or {}).get('umidade_min') if loc else None
+        if _n(u):
+            c['umidade_min'] = u
     return cidades
 
 
@@ -240,7 +260,9 @@ def batidas_util(snapshot, amanha, cidades):
             partes.append(f'calor forte, com até {t_max} graus')
         if grupos:
             j = grupos[0]['janela']
-            if j and j[1]:
+            if j and j[0] == 'periodo':
+                partes.append('chuva ' + PER_FALA[j[1]])
+            elif j and j[1]:
                 partes.append('chuva ' + _periodo(_h(j[0])))
             elif j:
                 partes.append('chuva em vários momentos do dia')
@@ -264,7 +286,14 @@ def batidas_util(snapshot, amanha, cidades):
             else:
                 onde = _lista_em(g['nomes'])
             j = g['janela']
-            if j and j[1] and not falas:
+            if j and j[0] == 'periodo' and not falas:
+                falas.append(f'{onde}, a chuva é mais provável {PER_FALA[j[1]]}')
+                legs.append(falas[-1])
+                num, local = j[1].replace('manha', 'manhã').upper(), g['nomes'][0].upper()
+            elif j and j[0] == 'periodo':
+                falas.append(f'{onde}, chuva {PER_FALA[j[1]]}')
+                legs.append(falas[-1])
+            elif j and j[1] and not falas:
                 falas.append(f'{onde}, a chuva é mais provável {faixa_falada(*j)}')
                 legs.append(f'{onde}, a chuva é mais provável {faixa_escrita(*j)}')
                 num, local = f'{_h(j[0])}h', g['nomes'][0].upper()
@@ -301,10 +330,11 @@ def batidas_util(snapshot, amanha, cidades):
 
     # 3) calor de verdade
     if calor_sens:
-        quentes = [c['regiao'] or c['nome'] for c in cidades
+        quentes = [(c['regiao'] if c.get('regiao') in PREP_REGIAO else c['nome']) for c in cidades
                    if c.get('sensacao', 0) >= s_max - 1]
+        quentes = list(dict.fromkeys(quentes))
         onde = ('em quase toda a região' if len(quentes) >= 4 else
-                _lista([_em(q) for q in quentes]) if quentes else _onde_geral())
+                _lista_em(quentes) if quentes else _onde_geral())
         fala = f'Sensação de até {s_max} graus {onde}.'
         if uv is not None and uv >= 8:
             fala += ' Índice ultravioleta muito alto.' if uv < 11 else ' Índice ultravioleta extremo.'
@@ -315,6 +345,18 @@ def batidas_util(snapshot, amanha, cidades):
         b.append(batida(f"Calor forte: até {t_max} graus {_em(quente['name'])}.", 'gancho',
                         numero=f'{t_max}°', tema='calor', sub='MÁXIMA · ' + quando.upper(),
                         local=quente['name'].upper()))
+
+    # 3b) tempo seco (umidade mínima do INMET): vale no Centro-Oeste e no interior
+    secos = sorted([l for l in principais if _n((l.get('inmet') or {}).get('umidade_min'))
+                    and l['inmet']['umidade_min'] <= UMIDADE_SECA],
+                   key=lambda l: l['inmet']['umidade_min'])
+    if secos:
+        u = secos[0]['inmet']['umidade_min']
+        b.append(batida(f"Tempo seco: umidade de até {u} por cento {_em(secos[0]['name'])}. "
+                        'Evite exercício no meio da tarde.', 'gancho',
+                        f"Tempo seco: umidade de até {u}% {_em(secos[0]['name'])}. Evite exercício no meio da tarde.",
+                        numero=f'{u}%', tema='seco', sub='UMIDADE DO AR · ' + quando.upper(),
+                        local=secos[0]['name'].upper()))
 
     # 4) vento só quando é de verdade
     raj = [(l['wind_gust_max_kmh'], l) for l in locs if _n(l.get('wind_gust_max_kmh'))]
@@ -349,7 +391,8 @@ def batidas_util(snapshot, amanha, cidades):
         dicas.append('use protetor')
     if grupos:
         j = grupos[0]['janela']
-        dicas.append('leve guarda-chuva se for sair ' + _periodo(_h(j[0])) if j and j[1]
+        dicas.append('leve guarda-chuva se for sair ' + PER_FALA[j[1]] if j and j[0] == 'periodo'
+                     else 'leve guarda-chuva se for sair ' + _periodo(_h(j[0])) if j and j[1]
                      else 'leve guarda-chuva')
     if not grupos and t_max < 22:
         dicas.append('leve um casaco')
@@ -406,6 +449,8 @@ def fonte_dos_dados(snapshot, amanha):
         partes.append('Open-Meteo (' + ', '.join(om) + ')')
     if 'met_no' in modelos or not partes:
         partes.append('MET Norway (met.no), CC BY 4.0')
+    if any(l.get('inmet') for l in bloco.get('locations', [])):
+        partes.append('INMET')
     return '📊 Dados: ' + ' e '.join(partes) + '. Não substitui alertas da Defesa Civil.'
 
 
