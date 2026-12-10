@@ -337,7 +337,10 @@ def batidas_util(snapshot, amanha, cidades):
                 _lista_em(quentes) if quentes else _onde_geral())
         fala = f'Sensação de até {s_max} graus {onde}.'
         if uv is not None and uv >= 8:
-            fala += ' Índice ultravioleta muito alto.' if uv < 11 else ' Índice ultravioleta extremo.'
+            nivel_uv = 'muito alto' if uv < 11 else 'extremo'
+            # UV da MET é o de céu limpo: em dia de chuva, vale para os intervalos de sol
+            fala += (f' Nos intervalos de sol, o índice ultravioleta fica {nivel_uv}.' if grupos
+                     else f' Índice ultravioleta {nivel_uv}.')
         b.append(batida(fala, 'gancho', numero=f'{s_max}°', tema='calor',
                         sub='SENSAÇÃO TÉRMICA · ' + quando.upper(), destaque_local=True))
     elif calor_forte:
