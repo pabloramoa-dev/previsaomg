@@ -56,6 +56,13 @@ def main() -> None:
         _ua = f"{_estado.handle()}/1.0 github.com/{_estado.carregar()['repo']}"
         _n = inmet_previsao.anexar(document, inmet_previsao.coletar(locations, user_agent=_ua))
         print(f"inmet_previsao: {_n} locais/dia com resumo oficial")
+        _hoje = document["forecast"]["today"]["locations"]
+        print(f"met_no complete: sensação em {sum(1 for l in _hoje if l.get('apparent_max_c') is not None)}"
+              f"/{len(_hoje)} locais, UV em {sum(1 for l in _hoje if l.get('uv_index_max') is not None)}"
+              f"/{len(_hoje)}; ex.: " + ", ".join(
+                  f"{l['name']} máx {l.get('max_c')}° sens {l.get('apparent_max_c')}° UV {l.get('uv_index_max')}"
+                  f" INMET {((l.get('inmet') or {}).get('chuva_periodos'))} umid {((l.get('inmet') or {}).get('umidade_min'))}%"
+                  for l in _hoje[:3]))
     except Exception as _erro:
         print(f"inmet_previsao: indisponível ({_erro!r})")
 
