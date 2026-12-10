@@ -9,6 +9,15 @@ ORDEM={"Extreme":3,"Severe":2,"Moderate":1,"Minor":0}
 CORES={"Extreme":"vermelho","Severe":"laranja","Moderate":"amarelo","Minor":"oficial"}
 TEMAS={"inundacao":"inundacao","alagamento":"inundacao","enxurrada":"inundacao","chuva":"chuva","temporal":"temporal","granizo":"granizo","vento":"vento","ciclone":"ciclone"}
 
+
+def _a_partir(t):
+    """'as 15h de hoje' -> 'A partir das 15h de hoje' (contração correta)."""
+    t = str(t)
+    for a, b in (("as ", "das "), ("a ", "da "), ("o ", "do "), ("dia ", "do dia ")):
+        if t.startswith(a):
+            return "A partir " + b + t[len(a):]
+    return "A partir de " + t
+
 def norm(s):
     return "".join(c for c in unicodedata.normalize("NFD",str(s)) if not unicodedata.combining(c)).casefold().strip()
 
@@ -60,7 +69,7 @@ def montar(avisos,local,canal,agora,tz=None):
         if len(inis)==len(fins)==1 and inis[0]==fins[0]:
             janela="Válido para o "+dia(inis[0])
         else:
-            janela=("A partir de "+dia(inis[0])+". " if futuro else "")+fim
+            janela=(_a_partir(dia(inis[0]))+". " if futuro else "")+fim
         janelas.append(janela)
     comum=len(set(janelas))==1 and not any(k[2] for k,_ in ordenados)
     beats=[]; listas=[]; chave=[]; por_cidade=defaultdict(list); riscos=[]

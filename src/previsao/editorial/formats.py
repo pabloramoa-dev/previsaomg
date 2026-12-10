@@ -422,7 +422,7 @@ def batida_resumo(locations, titulo, quando='', *, data_previsao=None):
     return batida(fala_resumo(cidades, quando), 'resumo', cidades=cidades, titulo=titulo)
 
 
-FECHO_PREVISAO = "Qual é a sua cidade? Digite aqui para receber a previsão atualizada. Siga nosso perfil e compartilhe."
+FECHO_PREVISAO = "Comente sua cidade que a gente responde."   # CTA curto (10/12/2026)
 
 def fechar_previsao(beats):
     if beats[-1]["tipo"] == "cta" or beats[-1]["fala"].startswith("Manda pra quem "):
