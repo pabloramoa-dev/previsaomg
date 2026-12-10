@@ -51,6 +51,10 @@ def test_roteiro_exibe_todos_municipios_em_cartazes():
     assert 'não informa os municípios' in r['legenda']
 
 
+# Política de alertas (10/12/2026): roteiro curto de 3 falas — nível e
+# significado com até 3 cidades e "mais N"; quando e o que esperar; uma
+# orientação. A lista completa continua na legenda.
+
 def test_consolidado_deduplica_e_separa_futuro():
     from scripts.monitor_alertas import consolidar_avisos, roteiro_consolidado, chave_boletim
     a = ler_idap(CAP,CIDADES,AGORA)[0]
@@ -64,8 +68,9 @@ def test_consolidado_deduplica_e_separa_futuro():
     assert r['grupos'][0]['severidade'] == 'Extreme'
     video = roteiro_consolidado([a,b,c],r)
     falas = ' '.join(f['fala'] for f in video['falas'])
-    assert all(n in falas for n in ('Juiz de Fora','Ubá','Betim'))
-    assert '2 municípios' not in falas and 'por cento' not in falas
+    assert len(video['falas']) == 3
+    assert 'vermelho' in video['falas'][0]['fala'] and 'Juiz de Fora' in falas
+    assert 'por cento' not in falas
     assert chave_boletim([a,b,c],r) == chave_boletim([c,b,a],r)
 
 
@@ -78,24 +83,19 @@ def test_consolidado_muitos_municipios_resumo_e_extremo():
     assert len(r['vigentes']) == 534
     video = roteiro_consolidado([a,b,c],r)
     falas = ' '.join(f['fala'] for f in video['falas'])
-    assert '534 municípios' in falas and 'por cento' not in falas and '%' not in video['legenda']
-    assert 'Juiz de Fora' in falas
-    assert 'Municipio 532' not in falas
-    assert len(video['falas']) < 20
+    assert 'Juiz de Fora' in falas and 'vermelho' in falas
+    assert 'Municipio 532' not in falas and 'por cento' not in falas and '%' not in video['legenda']
+    assert len(video['falas']) == 3
 
 
 def test_limite_dez_e_validade_sem_horario():
     from scripts.monitor_alertas import consolidar_avisos, roteiro_consolidado
     a = ler_idap(CAP,CIDADES,AGORA)[0]
-    a['cidades'] = [f'Cidade {i:02d}' for i in range(10)]
+    a['cidades'] = [f'Cidade {i:02d}' for i in range(11)]
     v = roteiro_consolidado([a],consolidar_avisos([a],AGORA))
     fala = ' '.join(f['fala'] for f in v['falas'])
-    assert all(nome in fala for nome in a['cidades'])
-    assert '10 municípios' not in fala and 'horas' not in fala and 'minutos' not in fala
-    a['cidades'].append('Cidade 10')
-    v = roteiro_consolidado([a],consolidar_avisos([a],AGORA))
-    fala = ' '.join(f['fala'] for f in v['falas'])
-    assert '11 municípios' in fala and 'Cidade 00' not in fala
+    assert 'e mais 8 cidades' in fala
+    assert all(nome in v['legenda'] for nome in a['cidades'])
     assert all(t not in fala.lower() for t in ('recorte','duplicidade','por cento','%'))
 
 
@@ -106,10 +106,10 @@ def test_prioridade_alternancia_icones_e_validade_compacta():
     c = dict(a,id='3',evento='Granizo',severidade='Moderate',cidades=['Betim'])
     v = roteiro_consolidado([a,c,b],consolidar_avisos([a,c,b],AGORA))
     assert 'inundações' in v['falas'][0]['fala'].lower()
+    assert 'vermelho' in v['falas'][0]['fala']
+    assert [f['quem'] for f in v['falas']] == ['bia','bira','bia']
     cards = [f for f in v['falas'] if f['cena']=='cartaz']
-    assert [f['gravidade'] for f in cards] == ['vermelho','laranja','amarelo']
-    assert [f['quem'] for f in cards] == ['bia','bira','bia']
-    assert all(f['risco'] and f['validade_card'] for f in cards)
+    assert cards and all(f['gravidade'] == 'vermelho' and f['risco'] for f in cards)
     falas = ' '.join(f['fala'] for f in v['falas'])
-    assert falas.count('dia 30 do 11') == 1
-    assert all(x not in falas.lower() for x in ('por cento','%','recorte','duplicidade','minutos','horas'))
+    assert 'vai até' in falas   # validade dita em linguagem natural, uma vez
+    assert all(x not in falas.lower() for x in ('por cento','%','recorte','duplicidade','minutos'))

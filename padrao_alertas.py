@@ -160,3 +160,20 @@ def painel_html(d,icone=""):
 
 def icone_inundacao():
     return '<svg viewBox="0 0 120 120" width="92" height="92"><path d="M20 58 L60 18 L100 58 H90 V88 H30 V58 Z" fill="#fff" stroke="#14283b" stroke-width="5"/><path d="M10 83 Q25 70 40 83 T70 83 T100 83 T120 83 M10 102 Q25 89 40 102 T70 102 T100 102 T120 102" fill="none" stroke="#60a5fa" stroke-width="9" stroke-linecap="round"/></svg>'
+
+
+# --- Política de alertas (10/12/2026): roteiro curto de 3 falas -----------------
+# Nível e significado; quando começa/termina e o que esperar; uma orientação.
+# A legenda e a lista completa continuam as do padrão acima. Qualquer erro volta
+# às falas antigas.
+_montar_original = montar
+
+
+def montar(avisos, local, canal, agora, tz=None):
+    beats, legenda, lista = _montar_original(avisos, local, canal, agora, tz)
+    try:
+        from politica_alertas import refazer_falas
+        beats = refazer_falas(beats, avisos, agora, tz)
+    except Exception as exc:  # pragma: no cover
+        print("[politica_alertas] falas antigas:", repr(exc))
+    return beats, legenda, lista

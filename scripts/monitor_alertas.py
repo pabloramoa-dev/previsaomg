@@ -275,7 +275,14 @@ def roteiro_consolidado(avisos, resumo):
     import re
     normalizados=[dict(a,fonte="INMET" if a.get("orgao")=="INMET" else "Defesa Civil",
                        descricao=a.get("descricao") or a.get("description") or "") for a in avisos]
-    _, legenda, lista=padrao(normalizados,"Minas Gerais",estado.arroba(),datetime.fromisoformat(resumo["checagem"]),estado.fuso())
+    _beats_novos, legenda, lista=padrao(normalizados,"Minas Gerais",estado.arroba(),datetime.fromisoformat(resumo["checagem"]),estado.fuso())
+    _novo = False
+    try:  # roteiro curto da política de alertas (3 falas)
+        from padrao_alertas import cartazes as _cartazes
+        if len(_beats_novos) == 3:
+            falas, _novo = _cartazes(_beats_novos), True
+    except Exception as exc:
+        print('[politica_alertas] falas antigas:', repr(exc))
     # Manter os cartões e o comportamento já aprovados de Minas.
     for f in falas:
         if f.get("cena")!="cartaz": continue
@@ -283,7 +290,8 @@ def roteiro_consolidado(avisos, resumo):
         extra=dados_extras(grupo)
         if extra and not f.get("lista_municipios"):
             f["detalhe"]=" · ".join(k+": "+v for k,v in extra)
-    falas[-1]["fala"]="Confira sua cidade na descrição e nas fontes oficiais. Compartilhe este alerta."
+    if not _novo:
+        falas[-1]["fala"]="Confira sua cidade na descrição e nas fontes oficiais. Compartilhe este alerta."
     if any(v!='ok' for v in resumo['fontes'].values()):
         complemento="\nConsulta parcial; confira as fontes oficiais."
         if len(legenda)+len(complemento)<=2200: legenda+=complemento
@@ -334,6 +342,15 @@ def main():
     if not alertas:
         if fontes.get('inmet') != 'ok' or fontes.get('defesa_civil') != 'ok':
             raise RuntimeError('Consulta incompleta: ausência de aviso não comprovada')
+        return
+    # Política de alertas (10/12/2026): só laranja/vermelho, sem repetir aviso
+    # já em vigor desde ontem, no máximo 1 por dia (vermelho fura o limite).
+    from politica_alertas import filtrar_oficiais
+    alertas, motivo = filtrar_oficiais(
+        [dict(a, fonte=a.get('fonte') or ('INMET' if a.get('orgao') == 'INMET' else 'Defesa Civil'))
+         for a in alertas], agora)
+    if not alertas:
+        print('Sem alerta publicável:', motivo)
         return
     tags = set()
     if os.environ.get('GITHUB_ACTIONS') == 'true':
