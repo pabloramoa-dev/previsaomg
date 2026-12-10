@@ -23,6 +23,7 @@ Qualquer erro aqui também volta ao roteiro antigo (ver gerar_hf.py).
 from __future__ import annotations
 
 import math
+from datetime import datetime
 import os
 from statistics import median
 
@@ -224,6 +225,93 @@ def enriquecer(cidades, locs, data, agora):
     return cidades
 
 
+# ------------------------------------------------- amanhã x hoje (18h) ---
+def _media(xs):
+    xs = [x for x in xs if _n(x)]
+    return sum(xs) / len(xs) if xs else None
+
+
+def _hoje_parcial(snapshot):
+    """MET só manda as horas que faltam: coleta a partir das 9h tem o 'hoje' incompleto."""
+    f = snapshot.get('forecast') or {}
+    if f.get('primary_model') != 'met_no':
+        return False          # Open-Meteo: valores diários do dia inteiro
+    try:
+        return datetime.fromisoformat(str(snapshot.get('generated_at'))).hour >= 9
+    except (TypeError, ValueError):
+        return True
+
+
+def comparacao(snapshot):
+    """Frase que compara amanhã com hoje (máxima, sensação, madrugada, chuva).
+
+    Regra do canal (10/12/2026): o vídeo das 18h sempre compara com o dia de
+    hoje, para a pessoa saber o que muda e o vídeo nunca sair igual.
+    Base honesta: se os dois dias têm a previsão oficial do INMET (dia inteiro),
+    a temperatura é comparada por ela; se o 'hoje' da MET está incompleto
+    (coleta do fim do dia), a temperatura não é comparada.
+    """
+    f = snapshot.get('forecast') or {}
+    hoje = {l.get('id'): l for l in (f.get('today') or {}).get('locations') or []}
+    amanha = [l for l in (f.get('tomorrow') or {}).get('locations') or []
+              if l.get('zone') not in FORA_DO_GRUPO and l.get('id') in hoje]
+    pares = [(hoje[l['id']], l) for l in amanha]
+    if not pares:
+        return ''
+    parcial = _hoje_parcial(snapshot)
+
+    def delta(campo_inmet, campo):
+        oficiais = [(a['inmet'][campo_inmet] - h['inmet'][campo_inmet]) for h, a in pares
+                    if _n((h.get('inmet') or {}).get(campo_inmet)) and _n((a.get('inmet') or {}).get(campo_inmet))]
+        if len(oficiais) >= max(1, len(pares) // 2):
+            return _media(oficiais)
+        if parcial:
+            return None
+        return _media([a.get(campo) - h.get(campo) for h, a in pares if _n(a.get(campo)) and _n(h.get(campo))])
+
+    dmax, dmin = delta('temp_max', 'max_c'), delta('temp_min', 'min_c')
+    dsen = None if parcial else _media([consenso(a, 'apparent_max_c') - consenso(h, 'apparent_max_c')
+                                        for h, a in pares if _n(consenso(a, 'apparent_max_c'))
+                                        and _n(consenso(h, 'apparent_max_c'))])
+    max_am = _media([a.get('max_c') for _, a in pares])
+    frase = ''
+    if dmax is not None:
+        n = round(abs(dmax))
+        if dmax >= 1.5:
+            frase = f"Em relação a hoje, fica mais quente: as máximas sobem cerca de {n} {'grau' if n == 1 else 'graus'}"
+            if dsen is not None and dsen >= 1.5:
+                frase += ', e a sensação térmica também sobe'
+        elif dmax <= -1.5:
+            adj = 'mais frio' if (max_am or 30) < 22 else 'menos quente'
+            frase = f"Em relação a hoje, fica {adj}: as máximas caem cerca de {n} {'grau' if n == 1 else 'graus'}"
+            if dsen is not None and dsen <= -1.5:
+                frase += ', e a sensação térmica também diminui'
+        else:
+            frase = 'A temperatura fica parecida com a de hoje'
+            if dsen is not None and dsen >= 2:
+                frase += f', mas a sensação térmica sobe cerca de {round(dsen)} graus'
+            elif dsen is not None and dsen <= -2:
+                frase += f', mas a sensação térmica cai cerca de {round(abs(dsen))} graus'
+        frase += '.'
+        if dmin is not None and dmin <= -3:
+            frase += ' A madrugada fica mais fria.'
+        elif dmin is not None and dmin >= 3:
+            frase += ' A madrugada fica mais quente.'
+    # chuva: com 'hoje' incompleto, vale o resumo oficial do INMET para hoje
+    if parcial:
+        com_inmet = [h for h, _ in pares if h.get('inmet')]
+        chuva_hoje = any(_inmet_chuva(h) for h in com_inmet) if com_inmet else None
+    else:
+        chuva_hoje = any(chove(h, _tem_probabilidade(list(hoje.values()))) for h, _ in pares)
+    chuva_am = any(chove(a, _tem_probabilidade([x for _, x in pares])) for _, a in pares)
+    if chuva_hoje is not None:
+        if chuva_am and not chuva_hoje:
+            frase += (' E, diferente de hoje, amanhã tem chuva.' if frase else 'Diferente de hoje, amanhã tem chuva.')
+        elif chuva_hoje and not chuva_am:
+            frase += (' E a chuva de hoje dá uma trégua.' if frase else 'A chuva de hoje dá uma trégua amanhã.')
+    return frase.strip()
+
+
 # ------------------------------------------------------------- roteiro ---
 def batidas_util(snapshot, amanha, cidades):
     """`cidades` = as linhas do quadro que o repositório já monta (cinco_regioes)."""
@@ -273,6 +361,15 @@ def batidas_util(snapshot, amanha, cidades):
         if len(partes) == 1 and not (calor_sens or calor_forte):
             partes.insert(0, f'máximas entre {round(min(maxs))} e {t_max} graus')
         b.append(batida(f'{quando.capitalize()} {_onde_geral()}: ' + ' e '.join(partes) + '.'))
+
+    # 1b) às 18h: sempre comparar amanhã com hoje (regra do canal)
+    if amanha:
+        try:
+            comp = comparacao(snapshot)
+        except Exception:
+            comp = ''
+        if comp:
+            b[0] = dict(b[0], fala=b[0]['fala'] + ' ' + comp, legenda=b[0]['legenda'] + ' ' + comp)
 
     # 2) onde e a que horas chove (uma batida)
     if grupos:
