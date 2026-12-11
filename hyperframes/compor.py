@@ -135,7 +135,7 @@ def apresentador_svg(nome):
                        f'<line x1="{ox:.1f}" y1="{oy:.1f}" x2="{mx:.1f}" y2="{my:.1f}" '
                        f'stroke="{camisa}" stroke-width="30" stroke-linecap="round"/>'
                        f'{circ(s * 1.05, -.73, .22, pele)}</g>')
-    # Braço direito do piloto aprovado no @previsaosulflu (10/12/2026): cotovelo
+    # Braço direito do piloto aprovado no canal do Sul Fluminense (10/12/2026): cotovelo
     # dobrado, antebraço erguido e dedo indicador que gira para apontar cada
     # cidade do quadro (#ap-dedo, origem na mão em 480 270).
     braco['D'] = (f'<g id="ap-bracoD"><path d="M353 428 Q430 474 480 410 L480 280" fill="none" '
@@ -934,7 +934,7 @@ html, body {{ width: 1080px; height: 1920px; overflow: hidden; background: {NAVY
       tl.to("#ap-bracoD", {{ rotation: 0, svgOrigin: ombro, duration: 0.3, ease: "power2.inOut" }}, Math.max(c.ini + 0.6, c.fim - 0.3));
     }}
     if (c.tipo === "quadro") {{
-      // Gestos do piloto do @previsaosulflu: o dedo aponta cada cidade do
+      // Gestos do piloto do canal do Sul Fluminense: o dedo aponta cada cidade do
       // quadro, o braço acompanha a altura da linha e o olhar segue o dedo.
       // Posições pelo layout (offset*), imunes aos transforms de entrada.
       var painel = q(c.id, ".qd-painel"), lins = qa(c.id, ".qd-linha");
