@@ -135,6 +135,16 @@ def apresentador_svg(nome):
                        f'<line x1="{ox:.1f}" y1="{oy:.1f}" x2="{mx:.1f}" y2="{my:.1f}" '
                        f'stroke="{camisa}" stroke-width="30" stroke-linecap="round"/>'
                        f'{circ(s * 1.05, -.73, .22, pele)}</g>')
+    # Braço direito do piloto aprovado no @previsaosulflu (10/12/2026): cotovelo
+    # dobrado, antebraço erguido e dedo indicador que gira para apontar cada
+    # cidade do quadro (#ap-dedo, origem na mão em 480 270).
+    braco['D'] = (f'<g id="ap-bracoD"><path d="M353 428 Q430 474 480 410 L480 280" fill="none" '
+                  f'stroke="{INK}" stroke-width="44" stroke-linecap="round"/>'
+                  f'<path d="M353 428 Q430 474 480 410 L480 280" fill="none" stroke="{camisa}" '
+                  f'stroke-width="30" stroke-linecap="round"/>'
+                  f'<g id="ap-dedo"><path d="M480 270 L480 225" stroke="{INK}" stroke-width="22" stroke-linecap="round"/>'
+                  f'<path d="M480 270 L480 225" stroke="{pele}" stroke-width="13" stroke-linecap="round"/></g>'
+                  f'<circle cx="480" cy="270" r="24" fill="{pele}" stroke="{INK}" stroke-width="7"/></g>')
     ombro_d = f'{X(.62):.1f} {Y(.18):.1f}'
     mx, my = X(0), Y(1.04)
     return f'''
@@ -896,7 +906,7 @@ html, body {{ width: 1080px; height: 1920px; overflow: hidden; background: {NAVY
   }}
   D.batidas.forEach(function (b, k) {{
     tl.fromTo(["#ap-sobE", "#ap-sobD"], {{ y: 0 }}, {{ y: -14, duration: 0.12, yoyo: true, repeat: 1, ease: "power2.out" }}, b.ini);
-    tl.fromTo("#ap-mov", {{ rotation: 0, svgOrigin: "260 640" }}, {{ rotation: (k % 2 ? 2.5 : -2.5), duration: 0.18, yoyo: true, repeat: 1, ease: "power1.inOut" }}, b.ini);
+    tl.fromTo("#ap-mov", {{ rotation: 0, svgOrigin: "260 640" }}, {{ rotation: (k % 2 ? .6 : -.6), duration: 0.18, yoyo: true, repeat: 1, ease: "power1.inOut" }}, b.ini);
     var d = D.direcao[k];
     if (d) {{
       // O braço E está livre; o braço D continua apontando para o telão.
@@ -907,7 +917,7 @@ html, body {{ width: 1080px; height: 1920px; overflow: hidden; background: {NAVY
         {{rotation:angulo, duration:trecho, yoyo:true, repeat:1, ease:"sine.inOut", immediateRender:false}}, b.ini+.04);
       var zoom = {{aproximar:1.06,aproximar_suave:1.035,abrir:1,estabilizar:1,manter:1.015}};
       // Só o avatar é aproximado: números e cartões nunca sofrem zoom.
-      tl.to("#ap-wrap", {{scale:zoom[d.camera]||1, duration:.42, ease:"power2.inOut"}}, b.ini);
+      tl.to("#ap-wrap", {{scale:b.tipo === "resumo" ? 1 : (zoom[d.camera]||1), duration:.42, ease:"power2.inOut"}}, b.ini);
     }}
   }});
   if (D.direcao.length) tl.to("#ap-wrap", {{scale:1,duration:.22,ease:"power2.out"}},Math.max(0,D.dur-.27));
@@ -916,12 +926,56 @@ html, body {{ width: 1080px; height: 1920px; overflow: hidden; background: {NAVY
       tl.set(["#ap-wrap", "#lt"], {{autoAlpha:0}}, c.ini);
       tl.set(["#ap-wrap", "#lt"], {{autoAlpha:1}}, c.fim);
     }}
-    var dado = (c.tipo === "numero" || c.tipo === "quadro" || c.tipo === "alerta");
+    var dado = (c.tipo === "numero" || c.tipo === "alerta");
     tl.to("#ap-pupilas", {{ x: dado ? 8 : 0, y: dado ? -7 : 0, duration: 0.2 }}, c.ini + 0.1);
     if (dado) {{
       // braço direito sobe e aponta pro telão durante a cena de dado
       tl.to("#ap-bracoD", {{ rotation: -128, svgOrigin: ombro, duration: 0.3, ease: "back.out(1.6)" }}, c.ini + 0.15);
       tl.to("#ap-bracoD", {{ rotation: 0, svgOrigin: ombro, duration: 0.3, ease: "power2.inOut" }}, Math.max(c.ini + 0.6, c.fim - 0.3));
+    }}
+    if (c.tipo === "quadro") {{
+      // Gestos do piloto do @previsaosulflu: o dedo aponta cada cidade do
+      // quadro, o braço acompanha a altura da linha e o olhar segue o dedo.
+      // Posições pelo layout (offset*), imunes aos transforms de entrada.
+      var painel = q(c.id, ".qd-painel"), lins = qa(c.id, ".qd-linha");
+      if (painel && lins.length) {{
+        var normQ = function (s) {{ return s.toUpperCase().replace(/[^A-ZÁÉÍÓÚÂÊÔÃÕÇ]/g, ""); }};
+        var alvos = [];
+        lins.forEach(function (ln, k) {{
+          var cid = ln.querySelector(".qd-cidade");
+          var nome = "";
+          if (cid) cid.textContent.split(" ").some(function (tk) {{ var n = normQ(tk); if (n.length >= 3) {{ nome = n; return true; }} return false; }});
+          var t = null;
+          for (var i = 0; nome && i < D.palavras.length; i++) {{
+            var w = D.palavras[i];
+            if (w[0] >= c.ini && w[0] < c.fim && normQ(w[2]) === nome) {{ t = w[0]; break; }}
+          }}
+          var x = painel.offsetLeft + ln.offsetLeft + 22 + Math.min(cid ? cid.offsetWidth : 300, 360) / 2;
+          var y = painel.offsetTop + ln.offsetTop + ln.offsetHeight / 2;
+          alvos.push({{ k: k, t: t, x: x, y: y }});
+        }});
+        var falados = alvos.filter(function (a) {{ return a.t !== null; }});
+        var ini = c.ini + 0.75, fimG = Math.max(ini + 0.5, c.fim - 0.6);
+        if (falados.length < 2) {{
+          var passo = (fimG - ini) / alvos.length;
+          alvos.forEach(function (a, j) {{ a.t = ini + j * passo; }});
+        }} else {{
+          alvos = falados.sort(function (a, b) {{ return a.t - b.t; }});
+        }}
+        alvos.forEach(function (a, j) {{
+          var rot = Math.max(-3, Math.min(3, (a.y - 700) / 80));
+          tl.to("#ap-bracoD", {{ rotation: rot, svgOrigin: ombro, duration: 0.4, ease: "sine.inOut" }}, a.t);
+          tl.to("#ap-dedo", {{ rotation: Math.atan2(a.y - 1280, a.x - 470) * 180 / Math.PI + 90, svgOrigin: "480 270", duration: 0.4, ease: "sine.inOut" }}, a.t);
+          tl.to("#ap-pupilas", {{ x: Math.max(-8, Math.min(8, (a.x - 343) / 40)), y: -7, duration: 0.3, ease: "sine.inOut" }}, a.t);
+          if (falados.length < 2) {{
+            tl.fromTo(lins[a.k], {{ backgroundColor: "rgba(255,209,102,0.30)" }}, {{ backgroundColor: "rgba(255,209,102,0)", duration: 0.9, ease: "power1.out", immediateRender: false }}, a.t);
+          }}
+        }});
+        var volta = Math.max(ini + 0.4, c.fim - 0.45);
+        tl.to("#ap-bracoD", {{ rotation: 0, svgOrigin: ombro, duration: 0.4, ease: "sine.inOut" }}, volta);
+        tl.to("#ap-dedo", {{ rotation: 0, svgOrigin: "480 270", duration: 0.4, ease: "sine.inOut" }}, volta);
+        tl.to("#ap-pupilas", {{ x: 0, y: 0, duration: 0.3 }}, volta);
+      }}
     }}
   }});
 
