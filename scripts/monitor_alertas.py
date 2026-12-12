@@ -280,7 +280,12 @@ def roteiro_consolidado(avisos, resumo):
     try:  # roteiro curto da política de alertas (3 falas)
         from padrao_alertas import cartazes as _cartazes
         if len(_beats_novos) == 3:
-            falas, _novo = _cartazes(_beats_novos), True
+            curtas = _cartazes(_beats_novos)
+            # O renderizador em dupla exige abertura e CTA nas extremidades.
+            # Preservar o texto e os apresentadores das três falas aprovadas.
+            curtas[0]["cena"] = "abertura"
+            curtas[-1].update(cena="cta", chamada="COMPARTILHE O ALERTA", sub="Defesa Civil / INMET")
+            falas, _novo = curtas, True
     except Exception as exc:
         print('[politica_alertas] falas antigas:', repr(exc))
     # Manter os cartões e o comportamento já aprovados de Minas.
