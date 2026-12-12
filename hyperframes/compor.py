@@ -135,16 +135,14 @@ def apresentador_svg(nome):
                        f'<line x1="{ox:.1f}" y1="{oy:.1f}" x2="{mx:.1f}" y2="{my:.1f}" '
                        f'stroke="{camisa}" stroke-width="30" stroke-linecap="round"/>'
                        f'{circ(s * 1.05, -.73, .22, pele)}</g>')
-    # Braço direito do piloto aprovado no canal do Sul Fluminense (10/12/2026): cotovelo
-    # dobrado, antebraço erguido e dedo indicador que gira para apontar cada
-    # cidade do quadro (#ap-dedo, origem na mão em 480 270).
-    braco['D'] = (f'<g id="ap-bracoD"><path d="M353 428 Q430 474 480 410 L480 280" fill="none" '
-                  f'stroke="{INK}" stroke-width="44" stroke-linecap="round"/>'
-                  f'<path d="M353 428 Q430 474 480 410 L480 280" fill="none" stroke="{camisa}" '
-                  f'stroke-width="30" stroke-linecap="round"/>'
-                  f'<g id="ap-dedo"><path d="M480 270 L480 225" stroke="{INK}" stroke-width="22" stroke-linecap="round"/>'
-                  f'<path d="M480 270 L480 225" stroke="{pele}" stroke-width="13" stroke-linecap="round"/></g>'
-                  f'<circle cx="480" cy="270" r="24" fill="{pele}" stroke="{INK}" stroke-width="7"/></g>')
+    # Repouso real: mão abaixo e para fora do ombro. A rotação negativa
+    # levanta o braço pelo lado externo, sem atravessar cabeça ou pescoço.
+    # O indicador acompanha a mão e pode mirar as linhas do quadro.
+    dedo = (f'<g id="ap-dedo"><path d="M417.5 564.5 L417.5 609.5" '
+            f'stroke="{INK}" stroke-width="22" stroke-linecap="round"/>'
+            f'<path d="M417.5 564.5 L417.5 609.5" stroke="{pele}" '
+            f'stroke-width="13" stroke-linecap="round"/></g>')
+    braco['D'] = braco['D'].replace('<circle', dedo + '<circle', 1)
     ombro_d = f'{X(.62):.1f} {Y(.18):.1f}'
     mx, my = X(0), Y(1.04)
     return f'''
@@ -930,7 +928,7 @@ html, body {{ width: 1080px; height: 1920px; overflow: hidden; background: {NAVY
     tl.to("#ap-pupilas", {{ x: dado ? 8 : 0, y: dado ? -7 : 0, duration: 0.2 }}, c.ini + 0.1);
     if (dado) {{
       // braço direito sobe e aponta pro telão durante a cena de dado
-      tl.to("#ap-bracoD", {{ rotation: -128, svgOrigin: ombro, duration: 0.3, ease: "back.out(1.6)" }}, c.ini + 0.15);
+      tl.to("#ap-bracoD", {{ rotation: -115, svgOrigin: ombro, duration: 0.3, ease: "power2.inOut" }}, c.ini + 0.15);
       tl.to("#ap-bracoD", {{ rotation: 0, svgOrigin: ombro, duration: 0.3, ease: "power2.inOut" }}, Math.max(c.ini + 0.6, c.fim - 0.3));
     }}
     if (c.tipo === "quadro") {{
@@ -963,9 +961,9 @@ html, body {{ width: 1080px; height: 1920px; overflow: hidden; background: {NAVY
           alvos = falados.sort(function (a, b) {{ return a.t - b.t; }});
         }}
         alvos.forEach(function (a, j) {{
-          var rot = Math.max(-3, Math.min(3, (a.y - 700) / 80));
+          var rot = -115 + Math.max(-3, Math.min(3, (a.y - 700) / 80));
           tl.to("#ap-bracoD", {{ rotation: rot, svgOrigin: ombro, duration: 0.4, ease: "sine.inOut" }}, a.t);
-          tl.to("#ap-dedo", {{ rotation: Math.atan2(a.y - 1280, a.x - 470) * 180 / Math.PI + 90, svgOrigin: "480 270", duration: 0.4, ease: "sine.inOut" }}, a.t);
+          tl.to("#ap-dedo", {{ rotation: Math.atan2(a.y - 1280, a.x - 470) * 180 / Math.PI - 90 - rot, svgOrigin: "417.5 564.5", duration: 0.4, ease: "sine.inOut" }}, a.t);
           tl.to("#ap-pupilas", {{ x: Math.max(-8, Math.min(8, (a.x - 343) / 40)), y: -7, duration: 0.3, ease: "sine.inOut" }}, a.t);
           if (falados.length < 2) {{
             tl.fromTo(lins[a.k], {{ backgroundColor: "rgba(255,209,102,0.30)" }}, {{ backgroundColor: "rgba(255,209,102,0)", duration: 0.9, ease: "power1.out", immediateRender: false }}, a.t);
@@ -973,7 +971,7 @@ html, body {{ width: 1080px; height: 1920px; overflow: hidden; background: {NAVY
         }});
         var volta = Math.max(ini + 0.4, c.fim - 0.45);
         tl.to("#ap-bracoD", {{ rotation: 0, svgOrigin: ombro, duration: 0.4, ease: "sine.inOut" }}, volta);
-        tl.to("#ap-dedo", {{ rotation: 0, svgOrigin: "480 270", duration: 0.4, ease: "sine.inOut" }}, volta);
+        tl.to("#ap-dedo", {{ rotation: 0, svgOrigin: "417.5 564.5", duration: 0.4, ease: "sine.inOut" }}, volta);
         tl.to("#ap-pupilas", {{ x: 0, y: 0, duration: 0.3 }}, volta);
       }}
     }}
