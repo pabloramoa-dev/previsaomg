@@ -42,6 +42,22 @@ FECHO = {
 }
 
 
+# No `chove_onde` o fecho segue o TÓPICO da pauta: em 13/12/2026 um Reel de
+# calor em Sergipe saiu com "Probabilidade não é chuva o dia inteiro".
+FECHO_CHOVE_ONDE = {
+    'temperatura': 'A temperatura muda de cidade para cidade. Confira a sua antes de sair.',
+    'vento': 'O vento pode variar de um lugar para outro. Confira antes de sair.',
+    'chuva': FECHO['chove_onde'],
+    'janela_chuva': 'O volume é a soma do dia, não chuva contínua. Confira antes de sair.',
+}
+
+
+def fecho(formato: str, topico: str | None = None) -> str:
+    if formato == 'chove_onde':
+        return FECHO_CHOVE_ONDE.get(topico or '', FECHO['antes_de_sair'])
+    return FECHO.get(formato, FECHO['antes_de_sair'])
+
+
 def _num(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
@@ -328,7 +344,7 @@ def _build_caption_original(snapshot: dict, item: dict | None = None) -> str:
               '',
               '\n'.join(linhas),
               '',
-              FECHO.get(formato, FECHO['antes_de_sair']),
+              fecho(formato, item.get('topic')),
               '',
               FONTE,
               '',
