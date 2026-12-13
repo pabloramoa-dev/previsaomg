@@ -414,12 +414,12 @@ def amanha_no_estado(snapshot, incerto):
     return batidas
 
 
-def batida_resumo(locations, titulo, quando='', *, data_previsao=None):
+def batida_resumo(locations, titulo, quando='', ditas=None, *, data_previsao=None):
     """Cartão das seis previsões obrigatórias (ver editorial/cinco.py)."""
     cidades = cinco_regioes(locations, data_previsao=data_previsao)
     if not cidades:
         return None
-    return batida(fala_resumo(cidades, quando), 'resumo', cidades=cidades, titulo=titulo)
+    return batida(fala_resumo(cidades, quando, ditas), 'resumo', cidades=cidades, titulo=titulo)
 
 
 FECHO_PREVISAO = "Comente sua cidade que a gente responde."   # CTA curto (10/12/2026)
@@ -545,11 +545,13 @@ def prepare(snapshot, format='antes_de_sair', reference=None, history=None, topi
             if not isinstance(block, dict) or block.get('date') not in candidate['extra']['dates']:
                 continue
             dia = 'SÁBADO' if stamp(block['date']+'T12:00:00'+estado.offset_iso()).weekday()==5 else 'DOMINGO'
-            resumos.append(batida_resumo(block['locations'], f'{dia} NA REGIÃO', f'No {dia.lower()}'))
+            resumos.append(batida_resumo(block['locations'], f'{dia} NA REGIÃO', f'No {dia.lower()}',
+                                         ditas=[b['fala'] for b in beats]))
         # Os dias vêm antes do aviso de que o cenário pode mudar.
         posicao = len(beats) - 2
     else:
-        resumos.append(batida_resumo(snapshot['forecast']['today']['locations'], 'HOJE NA REGIÃO'))
+        resumos.append(batida_resumo(snapshot['forecast']['today']['locations'], 'HOJE NA REGIÃO',
+                                     ditas=[b['fala'] for b in beats]))
         posicao = len(beats) - 1
     for r in reversed(resumos):
         if r:
