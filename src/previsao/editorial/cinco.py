@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import re
 from datetime import date
 from typing import Any
 
@@ -74,7 +75,14 @@ def faltando(linhas: list[dict[str, Any]]) -> list[str]:
     return [r for r, _, _ in _regioes() if r not in presentes]
 
 
-def fala_resumo(linhas: list[dict[str, Any]], quando: str = '') -> str:
+def _ja_dito(nome: str, ditas: list[str]) -> bool:
+    """True se o nome já foi falado numa batida anterior (palavra inteira)."""
+    padrao = re.compile(r'(?<!\w)' + re.escape(nome.lower()) + r'(?!\w)')
+    return any(padrao.search((d or '').lower()) for d in ditas)
+
+
+def fala_resumo(linhas: list[dict[str, Any]], quando: str = '',
+                ditas: list[str] | None = None) -> str:
     """Frase curta para o cartão: as regiões e a faixa das máximas.
 
     Curta de propósito — o Reel tem teto de 40 s (e o roteiro, de ~80
@@ -82,9 +90,18 @@ def fala_resumo(linhas: list[dict[str, Any]], quando: str = '') -> str:
     Sul, Zona Norte, Baixada e Campo Grande: de 27 a 36 graus."
     """
     curtos = estado.falado()   # na fala, o nome curto: o cartão já mostra o rótulo
-    nomes = [curtos.get(l['nome'], l['nome']) for l in linhas]
+    # Cidade já anunciada em batida anterior não é repetida na fala do cartão
+    # (Reel de Sergipe, 13/12/2026: "Porto da Folha" dita duas vezes). O cartão
+    # continua mostrando todas; só a voz pula a repetida.
+    ditas = ditas or []
+    falar = [l for l in linhas
+             if not (_ja_dito(l['nome'], ditas)
+                     or _ja_dito(curtos.get(l['nome'], l['nome']), ditas))]
+    if not falar:
+        return 'Confira as outras regiões no quadro.'
+    nomes = list(dict.fromkeys(curtos.get(l['nome'], l['nome']) for l in falar))
     lista = nomes[0] if len(nomes) == 1 else ', '.join(nomes[:-1]) + ' e ' + nomes[-1]
-    maximas = [l['max'] for l in linhas]
+    maximas = [l['max'] for l in falar]
     lo, hi = min(maximas), max(maximas)
     faixa = f'máxima de {lo:g} graus' if lo == hi else f'de {lo:g} a {hi:g} graus'
     prefixo = f'{quando.strip()}, em ' if quando.strip() else ''
