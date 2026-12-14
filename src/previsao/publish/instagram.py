@@ -27,6 +27,21 @@ class MetaAuthError(MetaError):
     """Token inválido, anulado, sem permissão ou app bloqueado: NÃO repetir."""
 
 
+def _create_with_retry(url, **kwargs):
+    """Retry container creation only; never retry media_publish blindly."""
+    for attempt in range(5):
+        response = requests.post(url, **kwargs)
+        try:
+            error = response.json().get("error", {})
+        except (ValueError, AttributeError):
+            error = {}
+        code = error.get("code")
+        auth = response.status_code in (401, 403) or code in (10, 102, 190, 200, 3)
+        transient = response.status_code in (429, 500, 502, 503, 504) or code in (1, 2, 4, 17, 32, 613)
+        if auth or not transient or attempt == 4:
+            return response
+        time.sleep((5, 15, 30, 60)[attempt])
+
 def sanitize(texto: str) -> str:
     texto = re.sub(r"(EAA|IGAA|IGQV)[A-Za-z0-9_\-]{8,}", "[token]", str(texto or ""))
     texto = re.sub(r"access_token=[^&\s]+", "access_token=[token]", texto)
@@ -122,14 +137,14 @@ def create_reel(video_url: str, caption: str) -> str:
         corpo["thumb_offset"] = capa_ms
     if capa_url:
         corpo["cover_url"] = capa_url
-    r = requests.post(f"{base_url(version, token)}/{user}/media", headers=_auth(token), data=corpo, timeout=30)
+    r = _create_with_retry(f"{base_url(version, token)}/{user}/media", headers=_auth(token), data=corpo, timeout=30)
     return check(r)["id"]
 
 
 def create_story(video_url: str) -> str:
     """Container de Story com o mesmo MP4 do Reel (Stories não têm legenda)."""
     user, token, version, _ = _cfg()
-    r = requests.post(f"{base_url(version, token)}/{user}/media", headers=_auth(token), data={
+    r = _create_with_retry(f"{base_url(version, token)}/{user}/media", headers=_auth(token), data={
         "media_type": "STORIES", "video_url": video_url}, timeout=30)
     return check(r)["id"]
 
