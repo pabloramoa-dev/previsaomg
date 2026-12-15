@@ -1,0 +1,66 @@
+name: Piloto institucional Minas Gerais (sem publicar)
+on:
+  push:
+    branches: ["piloto/campanha-seguidores-20261215"]
+    paths:
+      - ".github/workflows/piloto-campanha-seguidores.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+
+concurrency:
+  group: piloto-campanha-seguidores
+  cancel-in-progress: false
+
+jobs:
+  comunicado:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      ROTEIRO: comunicados/piloto_campanha_seguidores.yaml
+      PUBLICAR: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Preparar HyperFrames
+        uses: ./.github/actions/setup-hyperframes
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+
+      - name: Dependências
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ffmpeg espeak-ng
+          pip install -r requirements/test.txt -r requirements/comunicado.txt
+
+      - name: Conferir o roteiro
+        run: |
+          test -f "$ROTEIRO" || { echo "Roteiro não encontrado: $ROTEIRO"; exit 1; }
+          python hyperframes/comunicado_dupla.py "$ROTEIRO" --so-validar
+
+      - name: Renderizar o comunicado
+        run: python hyperframes/comunicado_dupla.py "$ROTEIRO" --out output/REEL.mp4
+
+      - name: Mostrar roteiro e legenda no resumo
+        run: |
+          {
+            echo "## Roteiro falado"; echo '```'; cat output/work_comunicado/roteiro.txt; echo '```'
+            echo "## Legenda"; echo '```'; cat output/LEGENDA.txt; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: QA
+        run: python scripts/qa_video.py output/REEL.mp4
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: piloto-campanha-minas-${{ github.run_id }}
+          path: |
+            output/REEL.mp4
+            output/CAPA.jpg
+            output/LEGENDA.txt
+            output/work_comunicado/roteiro.txt
+          retention-days: 14
+
