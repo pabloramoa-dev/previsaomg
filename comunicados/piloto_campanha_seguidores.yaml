@@ -1,0 +1,34 @@
+tipo: aviso
+apresenta: bia
+titulo: "QUAL É A SUA CIDADE?"
+etiquetas: ["MINAS GERAIS", "PREVISÃO ATUALIZADA"]
+selo: "PREVISÃO"
+ceu: sol
+trilha: false
+ticker: ["PREVISÃO REGIONALIZADA", "ALERTAS DA DEFESA CIVIL", "COMENTE SUA CIDADE"]
+falas:
+  - cena: abertura
+    quem: bia
+    fala: "Escreva aqui embaixo o nome da sua cidade, que eu te falo a previsão atualizada!"
+  - cena: cartaz
+    quem: bia
+    fala: "De Belo Horizonte ao Triângulo Mineiro, da Zona da Mata ao Sul de Minas, aqui você acompanha a previsão do tempo da sua região."
+    rotulo: "MINAS GERAIS"
+    nome: "Sua região"
+    onde: "Belo Horizonte e Triângulo Mineiro"
+    detalhe: "Zona da Mata e Sul de Minas"
+    lista_municipios: sim
+  - cena: cartaz
+    quem: bia
+    fala: "É só comentar o nome da sua cidade. Experimente agora!"
+    rotulo: "COMO FUNCIONA"
+    nome: "Exemplo de comentário"
+    onde: "Uberlândia"
+    detalhe: "Peça a previsão atualizada"
+  - cena: cta
+    quem: bia
+    fala: "Siga agora o Previsão Minas Gerais e fique por dentro do tempo e dos alertas da Defesa Civil todos os dias!"
+    chamada: "SIGA A PREVISÃO"
+    sub: "Comente sua cidade"
+legenda: |
+  Previsão do tempo em Minas Gerais, com informações regionalizadas e alertas da Defesa Civil. Comente o nome da sua cidade para receber a previsão atualizada. Siga @previsaomg para acompanhar o tempo diariamente.
