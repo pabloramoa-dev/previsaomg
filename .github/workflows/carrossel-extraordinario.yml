@@ -1,0 +1,50 @@
+name: Carrossel extraordinário (manual)
+on:
+  workflow_dispatch:
+    inputs:
+      campaign:
+        description: Identificador único da campanha
+        type: string
+        required: true
+      images_json:
+        description: Oito objetos URL e SHA256 aprovados, capa regional primeiro
+        type: string
+        required: true
+      caption:
+        description: Legenda SEO aprovada, sem hashtags
+        type: string
+        required: true
+      inmet_source:
+        description: Link oficial do INMET conferido
+        type: string
+        required: true
+      checked_at:
+        description: Horário da conferência INMET, ISO 8601 com fuso
+        type: string
+        required: true
+      valid_until:
+        description: Validade editorial ISO 8601 com fuso
+        type: string
+        required: true
+      dry_run:
+        description: Validar sem publicar
+        type: boolean
+        default: true
+permissions:
+  contents: write
+jobs:
+  carousel:
+    uses: pabloramoa-dev/previsao-modelo/.github/workflows/carrossel-extraordinario.yml@d9953d4098d425236c2f324bee86fd23a29a41b0
+    with:
+      campaign: ${{ inputs.campaign }}
+      account: previsaomg
+      images_json: ${{ inputs.images_json }}
+      caption: ${{ inputs.caption }}
+      inmet_source: ${{ inputs.inmet_source }}
+      checked_at: ${{ inputs.checked_at }}
+      valid_until: ${{ inputs.valid_until }}
+      graph_version: ${{ vars.META_GRAPH_VERSION || 'v26.0' }}
+      dry_run: ${{ inputs.dry_run }}
+    secrets:
+      IG_USER_ID: ${{ secrets.IG_USER_ID }}
+      IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
