@@ -11,6 +11,30 @@ from pathlib import Path
 from src.previsao.publish.caption import build_caption
 
 
+def finalizar_legenda(texto: str, snapshot: dict, item: dict | None) -> str:
+    """Data editorial estável por turno, sem hashtags; nunca desativa a deduplicação."""
+    from datetime import date
+    import re
+
+    formato = (item or {}).get('format', 'antes_de_sair')
+    bloco = 'tomorrow' if formato == 'amanha_no_estado' else 'today'
+    bruto = ((snapshot.get('forecast') or {}).get(bloco) or {}).get('date')
+    if not bruto and bloco == 'today':
+        bruto = snapshot.get('generated_at')
+    if not bruto:
+        raise ValueError('Legenda sem data verificável da previsão')
+    dia = date.fromisoformat(str(bruto)[:10])
+    rotulo = 'Previsão para amanhã' if bloco == 'tomorrow' else 'Previsão de hoje'
+    if formato == 'fim_de_semana':
+        rotulo = 'Edição de fim de semana'
+    cabecalho = f'{rotulo}: {dia:%d/%m/%Y}.'
+    # A camada boletim_util pode substituir por uma legenda sem data.
+    # A data completa aqui evita colisões entre edições de dias diferentes.
+    texto = re.sub(r'(?<!\w)#[\w]+', '', texto)
+    texto = '\n'.join(l.rstrip() for l in texto.splitlines()).strip()
+    return cabecalho + '\n\n' + texto
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument('snapshot')
@@ -40,7 +64,12 @@ def main() -> None:
                 texto = None
     except Exception as _erro:
         print(f'[boletim_util] legenda antiga ({_erro!r})')
-    saida.write_text(texto or build_caption(snapshot, item), encoding='utf-8')
+    legenda = finalizar_legenda(texto or build_caption(snapshot, item), snapshot, item)
+    if len(legenda) > 2200 and texto:
+        legenda = finalizar_legenda(build_caption(snapshot, item), snapshot, item)
+    if len(legenda) > 2200:
+        raise ValueError('Legenda com data excede limite da Meta')
+    saida.write_text(legenda, encoding='utf-8')
     print(saida)
 
 
