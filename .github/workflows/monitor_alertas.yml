@@ -9,7 +9,7 @@ on:
         type: boolean
         default: false
   repository_dispatch:
-    types: [alerta_mg]
+    types: [alerta_mg, alertas, alerta]
   push:
     paths:
       - '.github/workflows/monitor_alertas.yml'
@@ -26,7 +26,7 @@ jobs:
     env:
       TZ: America/Sao_Paulo
       # Publicação automática apenas em execução agendada ou manual autorizada.
-      PUBLICAR: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.publicar) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[plantao-mg]')) }}
+      PUBLICAR: ${{ github.event_name == 'schedule' || github.event_name == 'repository_dispatch' || (github.event_name == 'workflow_dispatch' && inputs.publicar) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[plantao-mg]')) }}
       META_DURACAO_ALERTA: '35-60 segundos'
     steps:
       - uses: actions/checkout@v4
@@ -51,12 +51,26 @@ jobs:
           fi
       - uses: ./.github/actions/setup-hyperframes
         if: steps.previa.outputs.render == 'true'
-      - name: Renderizar plantão com Bia e Bira e validar
+      - name: Instalar dependências de vídeo
         if: steps.previa.outputs.render == 'true'
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q ffmpeg espeak-ng
           pip install -r requirements/comunicado.txt
+      - name: Reconsultar fontes após instalar dependências
+        id: atual
+        if: steps.previa.outputs.render == 'true'
+        run: |
+          set -o pipefail
+          (python -m scripts.monitor_alertas || (sleep 20 && python -m scripts.monitor_alertas)) | tee -a "$GITHUB_STEP_SUMMARY"
+          if test -s output/roteiro_alerta_mg.yml; then
+            echo 'render=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Sem aviso elegível após atualização; não renderizar aviso vencido.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Renderizar plantão com Bia e Bira e validar
+        if: steps.atual.outputs.render == 'true'
+        run: |
           python hyperframes/comunicado_dupla.py output/roteiro_alerta_mg.yml --out output/ALERTA.mp4
           python scripts/qa_video.py output/ALERTA.mp4 --alerta
           duracao=$(ffprobe -v error -show_entries format=duration -of csv=p=0 output/ALERTA.mp4)
@@ -64,7 +78,7 @@ jobs:
           test -s output/CAPA.jpg
       - name: Hospedar mídia para publicação
         id: media
-        if: steps.previa.outputs.render == 'true' && env.PUBLICAR == 'true'
+        if: steps.atual.outputs.render == 'true' && env.PUBLICAR == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
