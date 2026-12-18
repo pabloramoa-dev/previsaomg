@@ -227,9 +227,9 @@ def o_que_esperar(descricoes, eventos=""):
 
 
 ORIENTACAO = (
-    (("desliz", "massa"), "Quem mora em encosta: ao ver rachaduras ou ouvir estalos, saia de casa."),
-    (("tempest", "granizo", "temporal"), "Durante a tempestade, fique em local coberto e longe de árvores."),
-    (("inund", "alag", "enxurr", "enchent", "hidro", "acumulado", "chuva"), "Não atravesse rua alagada, a pé ou de carro."),
+    (("desliz", "massa"), "Em encostas, saia de casa se notar rachaduras ou ouvir estalos."),
+    (("tempest", "granizo", "temporal"), "Procure abrigo e fique longe de árvores."),
+    (("inund", "alag", "enxurr", "enchent", "hidro", "acumulado", "chuva"), "Não atravesse áreas alagadas."),
     (("vendaval", "vento", "ciclone", "tornado"), "Fique longe de árvores, placas e fios."),
 )
 
@@ -275,31 +275,30 @@ def refazer_falas(beats_orig, avisos, agora, tz=None):
                 ordem.append(n)
     todas = {_norm(c) for a in grupo for c in (a.get("cidades") or [])}
     total = len(todas) or len(ordem)
-    top = ordem[:3]
+    top = ordem[:3] if total <= 10 else []
     resto = total - len(top)
     if top:
         onde = "para " + (", ".join(top) + f" e mais {resto} cidades" if resto > 0 else _lista(top))
     else:
-        onde = "para parte do estado"
+        onde = f"para {total} cidades" if total else "para parte do estado"
     cor = COR[topo]
     de_quem = " e ".join(("da " if "defesa" in _norm(f) else "do ") + f for f in fontes)
-    f1 = f"Alerta {cor} {de_quem} de {ev_txt} {onde}. {SIGNIFICADO[topo]}"
+    f1 = f"Alerta {cor} de {ev_txt} {onde}."
     ini = min((_dt(a["inicio"]) for a in grupo if _dt(a.get("inicio"))), default=None)
     fim = max((_dt(a["fim"]) for a in grupo if _dt(a.get("fim"))), default=None)
     if tz is not None:
         agora = agora.astimezone(tz)
     if any(a.get("validade_explicita") is False or a.get("observacao_painel") for a in grupo):
         # Painel oficial sem validade (ex.: risco hidrológico): não inventar horário.
-        f2 = "É o status do painel oficial neste momento, sem validade informada."
+        f2 = "Alerta em vigor, sem horário de término informado."
         fim = None
     else:
         f2 = janela_falada(ini, fim, agora)
     esperar = o_que_esperar([a.get("descricao") for a in grupo], " ".join(eventos))
     if esperar:
-        f2 += " " + esperar
+        f2 += " " + esperar.replace("possibilidade de granizo", "chance de granizo")
     f3 = (orientacao(" ".join(eventos) + " " + " ".join(a.get("tipo", "") for a in grupo))
-          + " A lista completa de cidades está na legenda. Emergência: Defesa Civil um nove nove,"
-          " Bombeiros um nove três.")
+          + " Emergência: Defesa Civil um, nove, nove. Compartilhe este alerta.")
     d0 = dict(paineis[0]["dados"])
     detalhe = ", ".join(top) + (f" +{resto}" if resto > 0 else "") if top else d0.get("detalhe", "")
     validade = janela_escrita(ini, fim, agora) if fim else "Status atual do painel"
