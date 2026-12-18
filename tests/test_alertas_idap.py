@@ -51,9 +51,8 @@ def test_roteiro_exibe_todos_municipios_em_cartazes():
     assert 'não informa os municípios' in r['legenda']
 
 
-# Política de alertas (10/12/2026): roteiro curto de 3 falas — nível e
-# significado com até 3 cidades e "mais N"; quando e o que esperar; uma
-# orientação. A lista completa continua na legenda.
+# Política atual: três falas, somente o total acima de dez cidades,
+# validade simples e uma orientação. A lista completa fica na legenda.
 
 def test_consolidado_deduplica_e_separa_futuro():
     from scripts.monitor_alertas import consolidar_avisos, roteiro_consolidado, chave_boletim
@@ -88,13 +87,15 @@ def test_consolidado_muitos_municipios_resumo_e_extremo():
     assert len(video['falas']) == 3
 
 
-def test_limite_dez_e_validade_sem_horario():
+def test_acima_de_dez_somente_total_e_validade_simplificada():
     from scripts.monitor_alertas import consolidar_avisos, roteiro_consolidado
     a = ler_idap(CAP,CIDADES,AGORA)[0]
     a['cidades'] = [f'Cidade {i:02d}' for i in range(11)]
     v = roteiro_consolidado([a],consolidar_avisos([a],AGORA))
     fala = ' '.join(f['fala'] for f in v['falas'])
-    assert 'e mais 8 cidades' in fala
+    assert 'para 11 cidades' in fala
+    assert all(nome not in fala for nome in a['cidades'])
+    assert 'Válido até amanhã, dia 30, às oito horas.' in fala
     assert all(nome in v['legenda'] for nome in a['cidades'])
     assert all(t not in fala.lower() for t in ('recorte','duplicidade','por cento','%'))
 
@@ -111,5 +112,5 @@ def test_prioridade_alternancia_icones_e_validade_compacta():
     cards = [f for f in v['falas'] if f['cena']=='cartaz']
     assert cards and all(f['gravidade'] == 'vermelho' and f['risco'] for f in cards)
     falas = ' '.join(f['fala'] for f in v['falas'])
-    assert 'vai até' in falas   # validade dita em linguagem natural, uma vez
+    assert falas.count('Válido até amanhã, dia 30, às oito horas.') == 1
     assert all(x not in falas.lower() for x in ('por cento','%','recorte','duplicidade','minutos'))
