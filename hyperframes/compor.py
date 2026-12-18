@@ -909,7 +909,8 @@ html, body {{ width: 1080px; height: 1920px; overflow: hidden; background: {NAVY
     if (d) {{
       // O braço E está livre; o braço D continua apontando para o telão.
       var graus = {{ repouso:0, explicar:-7, apontar:-12, enfatizar:-10, alertar:-16, acolher:-5, perguntar:-10 }};
-      var angulo = (graus[d.gesto] || 0) * d.energia;
+      // Sempre para FORA do corpo: o sinal negativo levava a mão para trás do tronco.
+      var angulo = Math.abs(graus[d.gesto] || 0) * d.energia;
       var trecho = Math.min(.58, Math.max(.2, (b.fim-b.ini)*.28));
       tl.fromTo("#ap-bracoE", {{rotation:0, svgOrigin:ombroE}},
         {{rotation:angulo, duration:trecho, yoyo:true, repeat:1, ease:"sine.inOut", immediateRender:false}}, b.ini+.04);
@@ -928,8 +929,9 @@ html, body {{ width: 1080px; height: 1920px; overflow: hidden; background: {NAVY
     tl.to("#ap-pupilas", {{ x: dado ? 8 : 0, y: dado ? -7 : 0, duration: 0.2 }}, c.ini + 0.1);
     if (dado) {{
       // braço direito sobe e aponta pro telão durante a cena de dado
-      tl.to("#ap-bracoD", {{ rotation: -115, svgOrigin: ombro, duration: 0.3, ease: "power2.inOut" }}, c.ini + 0.15);
-      tl.to("#ap-bracoD", {{ rotation: 0, svgOrigin: ombro, duration: 0.3, ease: "power2.inOut" }}, Math.max(c.ini + 0.6, c.fim - 0.3));
+      // Subida mais macia (~17°/quadro no pico, antes ~34°/quadro): 17/12/2026.
+      tl.to("#ap-bracoD", {{ rotation: -115, svgOrigin: ombro, duration: 0.45, ease: "power2.out" }}, c.ini + 0.15);
+      tl.to("#ap-bracoD", {{ rotation: 0, svgOrigin: ombro, duration: 0.4, ease: "power2.inOut" }}, Math.max(c.ini + 0.65, c.fim - 0.4));
     }}
     if (c.tipo === "quadro") {{
       // Gestos do piloto do canal do Sul Fluminense: o dedo aponta cada cidade do
@@ -1027,3 +1029,20 @@ html, body {{ width: 1080px; height: 1920px; overflow: hidden; background: {NAVY
 </body>
 </html>
 '''
+
+
+# ---------------------------------------------- proteção anatômica (rede) ---
+# Padrão da rede (17/12/2026): todo HTML sai com o rig_anatomico.js logo
+# depois do GSAP — limites de ombro/dedo e anticolisão com cabeça, pescoço e
+# tronco em todos os quadros. Ver hyperframes/rig_anatomico.py.
+import sys as _sys  # noqa: E402
+from pathlib import Path as _Path  # noqa: E402
+if str(_Path(__file__).resolve().parent) not in _sys.path:
+    _sys.path.insert(0, str(_Path(__file__).resolve().parent))
+import rig_anatomico as _rig_anatomico  # noqa: E402
+
+_compor_sem_protecao = compor
+
+
+def compor(p):  # noqa: F811
+    return _rig_anatomico.injetar(_compor_sem_protecao(p))

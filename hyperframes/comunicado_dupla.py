@@ -497,8 +497,8 @@ JS_DUPLA = r'''
       tl.fromTo(["#bp-sobE", "#bp-sobD"], { y: 0 }, { y: -14, duration: 0.12, yoyo: true, repeat: 1, ease: "power2.out" }, b.ini);
       tl.fromTo("#bp-mov", { rotation: 0, svgOrigin: "260 640" }, { rotation: (k % 2 ? -2.5 : 2.5), duration: 0.18, yoyo: true, repeat: 1, ease: "power1.inOut" }, b.ini);
       if (dado) {
-        tl.to("#bp-bracoE", { rotation: 128, svgOrigin: ombroBE, duration: 0.3, ease: "back.out(1.6)" }, b.ini + 0.15);
-        tl.to("#bp-bracoE", { rotation: 0, svgOrigin: ombroBE, duration: 0.3, ease: "power2.inOut" }, Math.max(b.ini + 0.6, b.fim - 0.15));
+        tl.to("#bp-bracoE", { rotation: 118, svgOrigin: ombroBE, duration: 0.45, ease: "power2.out" }, b.ini + 0.15);
+        tl.to("#bp-bracoE", { rotation: 0, svgOrigin: ombroBE, duration: 0.4, ease: "power2.inOut" }, Math.max(b.ini + 0.6, b.fim - 0.4));
       } else {
         tl.fromTo("#bp-bracoD", { rotation: 0, svgOrigin: svgB.getAttribute("data-ombro") }, { rotation: 10, duration: 0.35, yoyo: true, repeat: 1, ease: "sine.inOut", immediateRender: false }, b.ini + 0.05);
       }
@@ -506,8 +506,8 @@ JS_DUPLA = r'''
       tl.to("#bp-pupilas", { x: -12, y: 2, duration: 0.18 }, b.ini + 0.25);
       if (c.tipo === "cartaz") {
         tl.to("#ap-pupilas", { x: 8, y: -7, duration: 0.2 }, b.ini + 0.1);
-        tl.to("#ap-bracoD", { rotation: -128, svgOrigin: svgA.getAttribute("data-ombro"), duration: 0.3, ease: "back.out(1.6)" }, b.ini + 0.15);
-        tl.to("#ap-bracoD", { rotation: 0, svgOrigin: svgA.getAttribute("data-ombro"), duration: 0.3, ease: "power2.inOut" }, Math.max(b.ini + 0.6, b.fim - 0.15));
+        tl.to("#ap-bracoD", { rotation: -118, svgOrigin: svgA.getAttribute("data-ombro"), duration: 0.45, ease: "power2.out" }, b.ini + 0.15);
+        tl.to("#ap-bracoD", { rotation: 0, svgOrigin: svgA.getAttribute("data-ombro"), duration: 0.4, ease: "power2.inOut" }, Math.max(b.ini + 0.6, b.fim - 0.4));
       }
     }
   });

@@ -10,6 +10,8 @@ on:
       - 'src/previsao/render/characters/director.py'
       - 'src/previsao/render/characters/quality_direction.py'
       - 'tests/test_direcao_expressiva.py'
+      - 'tests/test_rig_anatomico.py'
+      - 'video/validate-anatomy.mjs'
       - '.github/workflows/validar_hyperframes_estudio.yml'
 permissions:
   contents: read
@@ -47,8 +49,10 @@ jobs:
       - name: Isolamento e testes do estúdio
         run: |
           python scripts/isolation_guard.py
-          python -m pytest -q tests/test_hyperframes_estudio.py tests/test_direcao_expressiva.py
+          python -m pytest -q tests/test_hyperframes_estudio.py tests/test_direcao_expressiva.py tests/test_rig_anatomico.py
       - name: Render de demonstração — nunca publica
+        env:
+          PREVISAO_ANATOMIA_ESTRITA: \'1\'
         run: python hyperframes/gerar_hf.py --demo --personagem ${{ matrix.personagem }} --out output/estudio/${{ matrix.personagem }}.mp4
       - uses: actions/upload-artifact@v4
         with:

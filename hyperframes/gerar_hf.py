@@ -414,6 +414,9 @@ def renderizar(out, pacote, qualidade='standard'):
             env[f'HYPERFRAMES_{nome.upper()}_PATH'] = shutil.which(nome)
     run(['node', CLI, 'lint', AQUI], env=env, cwd=AQUI)
     run(['node', RAIZ/'video/validate-production-layout.mjs', AQUI], env=env, cwd=AQUI)
+    # Braços de Bia/Bira: auditoria quadro a quadro (anatomy-check.json).
+    # Só bloqueia com PREVISAO_ANATOMIA_ESTRITA=1 (CI/validação).
+    run(['node', RAIZ/'video/validate-anatomy.mjs', AQUI], env=env, cwd=AQUI)
     out = Path(out).resolve()
     shutil.copy2(AQUI/'layout-check.json', out.with_suffix('.layout.json'))
     tmp = out.with_name(out.stem + '.rendering.mp4')
