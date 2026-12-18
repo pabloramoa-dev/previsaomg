@@ -212,4 +212,10 @@ def montar(avisos, local, canal, agora, tz=None):
         if isinstance(beat.get("fala"), str):
             fala = telefone.sub(lambda m: soletrar(m.group()), beat["fala"])
             beat["fala"] = contexto.sub(lambda m: m.group(1) + soletrar(m.group(2)), fala)
+    # Elimina sufixos de plural editorial que o TTS lê como letra S.
+    for beat in beats:
+        for campo in ("fala", "legenda"):
+            if isinstance(beat.get(campo), str):
+                beat[campo] = re.sub(r"\b(\d+)\s+(munic[ií]pios?|cidades?)\s*\(s\)", lambda m: m.group(1) + " " + (m.group(2).rstrip("s") if int(m.group(1)) == 1 else m.group(2).rstrip("s") + "s"), beat[campo], flags=re.I)
+                beat[campo] = re.sub(r"\b(munic[ií]pios|cidades)\s*\(s\)", r"\1", beat[campo], flags=re.I)
     return beats, legenda, lista
