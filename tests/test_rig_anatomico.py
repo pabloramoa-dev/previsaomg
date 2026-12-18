@@ -74,6 +74,8 @@ def test_braco_esquerdo_gesticula_para_fora():
     src = (HF / 'compor.py').read_text(encoding='utf-8')
     if 'graus[d.gesto]' in src:
         assert 'Math.abs(graus[d.gesto]' in src
+    if 'angulos[dr.gesto]' in src:
+        assert 'Math.abs(angulos[dr.gesto]' in src
 
 
 def test_js_da_protecao_e_deterministico():
@@ -130,7 +132,8 @@ _PIOR_GESTO = r"""
   (function () {
     // Gesto "sabotado": gira o braço direito até o ângulo que MAIS invade
     // cabeça/pescoço neste rig (o defeito de 17/12/2026, generalizado).
-    var b = document.getElementById("ap-bracoD"), o = document.getElementById("ap-svg").getAttribute("data-ombro");
+    var b = document.getElementById("ap-bracoD") || Array.prototype.filter.call(document.querySelectorAll('[id*="braco"]'), function (e) { return !/(E|esq)$/i.test(e.id); })[0];
+    var oo = RigAnatomico.origem(b), o = oo[0] + " " + oo[1];
     var pior = 0, ang = 0;
     for (var a = -180; a <= 180; a += 2) { var p = RigAnatomico.penetracao(b, a, 0); if (p > pior) { pior = p; ang = a; } }
     tl.to(b, { rotation: ang, svgOrigin: o, duration: 0.3, ease: "power1.inOut" }, 1.0);
@@ -163,11 +166,24 @@ def test_protecao_segura_o_defeito_mesmo_se_voltar(tmp_path):
 def test_comunicado_em_dupla_continua_encaixando_no_compor():
     """O comunicado em dupla injeta código no HTML do compor por trechos
     fixos; a correção dos braços não pode quebrar esses pontos de encaixe."""
-    dupla = HF / 'comunicado_dupla.py'
-    if not dupla.exists():
+    duplas = [HF / n for n in ('comunicado_dupla.py', 'gerar_dupla.py') if (HF / n).exists()]
+    if not duplas:
         pytest.skip('sem comunicado em dupla')
     h = _html(_pacote(PERSONAGENS[0]))
+    for dupla in duplas:
+        _encaixes(dupla, h)
+
+
+def _encaixes(dupla, h):
     src = dupla.read_text(encoding='utf-8')
     for literal in re.findall(r"\(\s*'((?:[^'\\]|\\.)*)',\s*\n", src[src.find('trocas = ['):src.find('for antes, depois in trocas')]):
         antes = literal.encode('utf-8').decode('unicode_escape').encode('latin-1').decode('utf-8')
         assert antes in h, f'ponto de encaixe do comunicado em dupla sumiu: {antes[:50]!r}'
+
+
+def test_protecao_nao_dispara_o_lint_do_hyperframes():
+    """O lint do HyperFrames reprova qualquer <script> com o texto da criação
+    de timeline sem registro em window.__timelines (e o render de produção
+    roda o lint antes). A proteção não pode conter esse texto."""
+    js = (HF / 'rig_anatomico.js').read_text(encoding='utf-8')
+    assert 'gsap.' + 'timeline' not in js
