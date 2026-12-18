@@ -202,4 +202,14 @@ def montar(avisos, local, canal, agora, tz=None):
             for campo in ("fala", "legenda"):
                 if isinstance(b.get(campo), str):
                     b[campo] = " ".join(s for s in re.split(r"(?<=[.!?])\s+", b[campo]) if not contatos.search(s))
+    # Telefones são lidos dígito a dígito, somente na fala.
+    digitos = "zero um dois três quatro cinco seis sete oito nove".split()
+    telefone = re.compile(r"(?<![\d.,])(?:\+55[ -]?)?(?:\(\d{2}\)[ -]?|\d{2}[ -])?\d{4,5}-?\d{4}(?![\d.,])")
+    contexto = re.compile(r"(?i)(\b(?:ligue|telefone|telefones|whatsapp|contato|defesa civil|bombeiros|emergência)\b[^\d.!?]{0,40})(\d{3})(?!\d|\s*(?:mm|km|°))")
+    def soletrar(valor):
+        return ", ".join(digitos[int(c)] for c in valor if c in "0123456789")
+    for beat in beats:
+        if isinstance(beat.get("fala"), str):
+            fala = telefone.sub(lambda m: soletrar(m.group()), beat["fala"])
+            beat["fala"] = contexto.sub(lambda m: m.group(1) + soletrar(m.group(2)), fala)
     return beats, legenda, lista
