@@ -185,4 +185,12 @@ def montar(avisos, local, canal, agora, tz=None):
         beats = refazer_falas(beats, avisos, agora, tz)
     except Exception as exc:  # pragma: no cover
         print("[politica_alertas] falas antigas:", repr(exc))
+    # Normalização editorial final, inclusive no roteiro de contingência.
+    # Não altera a severidade técnica, os critérios ou os dados oficiais.
+    for beat in beats:
+        for campo in ("fala", "legenda"):
+            if isinstance(beat.get(campo), str):
+                beat[campo] = re.sub(
+                    r"\b(?:n[ií]vel\s+de\s+)?severidade\s+severa\b",
+                    "perigo elevado", beat[campo], flags=re.IGNORECASE)
     return beats, legenda, lista
