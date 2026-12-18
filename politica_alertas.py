@@ -137,7 +137,7 @@ def filtrar_oficiais(avisos, agora, raiz=".", registrar_motivo=None):
             novos.append(a)
     if not novos:
         return [], "aviso já em vigor desde ontem: já foi publicado"
-    if _tempo_real(agora) and publicados_hoje(agora, raiz) >= _limite() and not any(nivel(a) >= 3 for a in novos):
+    if _tempo_real(agora) and publicados_hoje(agora, raiz) >= _limite():
         return [], "limite de 1 alerta por dia já atingido"
     return novos, "alerta elegível"
 
@@ -176,22 +176,18 @@ def _hora_com_artigo(h, crase):
 
 
 def janela_falada(ini, fim, agora):
-    """'Começa hoje às catorze horas e vai até as dez horas de amanhã.'"""
-    tz = agora.tzinfo
-    if ini and ini > agora:
-        i = ini.astimezone(tz) if tz else ini
-        art, h = _hora_com_artigo(i.hour, True)
-        txt = f"Começa {_dia(i, agora)} {art} {h}"
-    else:
-        txt = "Já está valendo"
-    if fim:
-        f = fim.astimezone(tz) if tz else fim
-        if f.hour == 23 and f.minute >= 30:
-            txt += " e vai até o fim do dia" + ("" if _dia(f, agora) == "hoje" else f" de {_dia(f, agora)}")
-        else:
-            art, h = _hora_com_artigo(f.hour, False)
-            txt += f" e vai até {art} {h}" + ("" if _dia(f, agora) == "hoje" else f" de {_dia(f, agora)}")
-    return txt + "."
+    """Validade curta, em linguagem natural."""
+    if not fim:
+        return "Sem horário de término informado."
+    f = fim.astimezone(agora.tzinfo) if agora.tzinfo else fim
+    delta = (f.date() - agora.date()).days
+    dia = "hoje" if delta == 0 else f"amanhã, dia {f.day}," if delta == 1 else f"dia {f.day} de " + ("janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro".split()[f.month-1])
+    art, hora = _hora_com_artigo(f.hour, True)
+    if f.minute:
+        hora += f" e {f.minute} minutos"
+    if delta == 0:
+        return f"Válido hoje até {art} {hora}."
+    return f"Válido até {dia} {art} {hora}."
 
 
 def janela_escrita(ini, fim, agora):
