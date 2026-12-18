@@ -193,4 +193,13 @@ def montar(avisos, local, canal, agora, tz=None):
                 beat[campo] = re.sub(
                     r"\b(?:n[ií]vel\s+de\s+)?severidade\s+severa\b",
                     "perigo elevado", beat[campo], flags=re.IGNORECASE)
+    # Uma única orientação telefônica por roteiro, preservando os painéis.
+    contatos = re.compile(r"(?<!\w)(?:199|193|um nove nove|um nove tr[eê]s)(?!\w)", re.I)
+    indices = [i for i, b in enumerate(beats) if contatos.search(str(b.get("fala", "")))]
+    if len(indices) > 1:
+        for i in indices[:-1]:
+            b = beats[i]
+            for campo in ("fala", "legenda"):
+                if isinstance(b.get(campo), str):
+                    b[campo] = " ".join(s for s in re.split(r"(?<=[.!?])\s+", b[campo]) if not contatos.search(s))
     return beats, legenda, lista
