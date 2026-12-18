@@ -1,15 +1,13 @@
-name: Alerta diário — 10h BRT
+name: Resumo diário de alertas — 14h BRT
 on:
   schedule:
-    - cron: '0 13 * * *' # 10h de Brasília (UTC-3)
+    - cron: '0 17 * * *' # 14h BRT
   workflow_dispatch:
     inputs:
       publicar:
         description: Publicar alertas oficiais vigentes
         type: boolean
         default: false
-  repository_dispatch:
-    types: [alerta_mg, alertas, alerta]
   push:
     paths:
       - '.github/workflows/monitor_alertas.yml'
