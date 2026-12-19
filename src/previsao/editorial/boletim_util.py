@@ -480,6 +480,13 @@ def batidas_util(snapshot, amanha, cidades):
     lo, hi = round(min(c['max'] for c in base)), round(max(c['max'] for c in base))
     fala = (f'Máxima de {hi} graus em toda a região.' if lo == hi else
             f'Máximas de {lo} a {hi} graus. Confira sua região no quadro.')
+    # MG: manter o quadro durante a leitura de cada cidade, na ordem da tela.
+    # A faixa geral sozinha fazia as oito linhas desaparecerem em poucos segundos.
+    if _estado is not None and _estado.regiao_id() == 'estado_mg':
+        fala = 'Confira as temperaturas por cidade. ' + ' '.join(
+            f"{c['nome']}: mínima de {round(c['min'])} e máxima de {round(c['max'])} graus."
+            for c in cidades
+        )
     b.append(batida(fala, 'resumo', cidades=cidades,
                     titulo=('AMANHÃ' if amanha else 'HOJE') + ' NA REGIÃO'))
 
