@@ -5,7 +5,7 @@ O que a pessoa precisa para decidir o dia, nesta ordem:
   2. ONDE e A QUE HORAS chove              -> horário, nunca só "%"
   3. quanto calor faz de verdade           -> sensação térmica e UV, quando o dado existe
   4. o quadro das regiões                  -> a voz só diz a faixa
-  5. uma dica prática                      -> água, protetor, guarda-chuva
+  5. uma dica prática                      -> protetor ou casaco
   6. CTA curto                             -> a central de atendimento responde
 
 Regras:
@@ -490,17 +490,10 @@ def batidas_util(snapshot, amanha, cidades):
     b.append(batida(fala, 'resumo', cidades=cidades,
                     titulo=('AMANHÃ' if amanha else 'HOJE') + ' NA REGIÃO'))
 
-    # 6) uma dica prática
+    # 6) dica prática, sem recomendações de água ou guarda-chuva (MG).
     dicas = []
-    if calor_sens or calor_forte or t_max >= 32:
-        dicas.append('beba água')
     if uv is not None and uv >= 8:
         dicas.append('use protetor')
-    if grupos:
-        j = grupos[0]['janela']
-        dicas.append('leve guarda-chuva se for sair ' + PER_FALA[j[1]] if j and j[0] == 'periodo'
-                     else 'leve guarda-chuva se for sair ' + _periodo(_h(j[0])) if j and j[1]
-                     else 'leve guarda-chuva')
     if not grupos and t_max < 22:
         dicas.append('leve um casaco')
     if dicas:
