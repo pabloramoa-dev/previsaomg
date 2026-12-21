@@ -52,7 +52,19 @@ jobs:
           def old(a):
               return a.get("state") == "uploaded" and a["name"].lower().endswith(".mp4") and dt(a["updated_at"]) < cutoff and dt(a["created_at"]) < cutoff
           
-          def same_step_proof(log, url):
+          def media_receipt(segment, asset):
+              mid = re.search(r"media_id\s*=\s*(\d{10,})\b", segment)
+              if not mid:
+                  return False
+              if re.search(r"permalink\s*=\s*https://(?:www\.)?instagram\.com/(?:reel|p)/[\w-]+", segment):
+                  return True
+              key = re.search(r"fila_atualizada\s*=\s*([a-f0-9]+)\s*->\s*published", segment)
+              if not key:
+                  return False
+              rows = [r for r in editorial_receipts if r.get("dedupe_key") == key.group(1)]
+              return bool(rows and all(r.get("status") == "published" and str(r.get("media_id")) == mid.group(1) and dt(asset["updated_at"]) <= dt(r["published_at"]) < cutoff for r in rows))
+          
+          def same_step_proof(log, url, asset):
               # A saída do gh pode usar "UNKNOWN STEP" ou logs sem prefixo. Localizar a
               # variável de upload efetivamente resolvida, não só o código que a declara.
               escaped = re.escape(url)
@@ -61,7 +73,7 @@ jobs:
                   segment = log[match.end():match.end()+16000]
                   # Não cruzar para a etapa seguinte nem aceitar outro arquivo de vídeo.
                   segment = re.split(r"\n[^\n]*##\[group\]Run ", segment, maxsplit=1)[0]
-                  if re.search(r"media_id\s*=\s*\d{10,}\b", segment) and re.search(r"permalink\s*=\s*https://(?:www\.)?instagram\.com/(?:reel|p)/[\w-]+", segment):
+                  if media_receipt(segment, asset):
                       if re.search(r"DRY-RUN: nenhum|Nenhuma publicação foi realizada|Publicação anterior inconclusiva", segment, re.I):
                           continue
                       return True
@@ -121,9 +133,9 @@ jobs:
                   for log in get_log(job["id"]):
                       for name in names:
                           step_lines = "\n".join(parts[2] for line in log.splitlines() if len(parts := line.split("\t", 2)) == 3 and parts[1] == name)
-                          if asset["browser_download_url"] in step_lines and re.search(r"media_id\s*=\s*\d{10,}\b", step_lines) and re.search(r"permalink\s*=\s*https://(?:www\.)?instagram\.com/(?:reel|p)/[\w-]+", step_lines):
+                          if asset["browser_download_url"] in step_lines and media_receipt(step_lines, asset):
                               return True
-                      if same_step_proof(log, asset["browser_download_url"]):
+                      if same_step_proof(log, asset["browser_download_url"], asset):
                           return True
                       if repo.endswith("/mengao-da-sala") and mengao_proof(log,release,asset,run,mengao_receipts):
                           return True
@@ -151,6 +163,10 @@ jobs:
           releases = pages(f"repos/{repo}/releases")
           records = json_file("conteudo/publicados.json") if repo.endswith("/caixeiro-na-corrida") else None
           mengao_receipts = json_file("data/publicacoes.json").get("itens", []) if repo.endswith("/mengao-da-sala") else []
+          try:
+              editorial_receipts = json_file("data/editorial_queue.json")
+          except (subprocess.CalledProcessError, ValueError, KeyError):
+              editorial_receipts = []
           eligible, protected = [], 0
           for release in releases:
               if release.get("draft") or release.get("prerelease"):
