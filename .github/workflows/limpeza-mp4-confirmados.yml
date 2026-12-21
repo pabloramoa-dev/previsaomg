@@ -1,0 +1,136 @@
+name: Limpeza de MP4s confirmados nas Releases (5 dias)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/limpeza-mp4-confirmados.yml']
+  schedule:
+    - cron: '20 7 * * *'
+  workflow_dispatch:
+    inputs:
+      aplicar:
+        description: 'Aplicar a limpeza após simular'
+        type: boolean
+        default: false
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: limpeza-mp4-release-confirmado
+  cancel-in-progress: false
+jobs:
+  limpar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      APLICAR: ${{ (github.event_name == 'schedule' || github.event_name == 'push' || inputs.aplicar) && 'true' || 'false' }}
+    steps:
+      - name: Simular e excluir somente MP4s com prova de publicação
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, re, subprocess
+          from datetime import datetime, timedelta, timezone
+          
+          repo = os.environ["GITHUB_REPOSITORY"]
+          cutoff = datetime.now(timezone.utc) - timedelta(days=5)
+          def dt(x):
+              return datetime.fromisoformat(x.replace("Z", "+00:00"))
+          def api(path, method="GET"):
+              return json.loads(subprocess.check_output(["gh", "api", "--method", method, path], text=True, stderr=subprocess.DEVNULL))
+          def pages(path, field=None):
+              result = []
+              for page in range(1, 101):
+                  raw = api(path + ("&" if "?" in path else "?") + f"per_page=100&page={page}")
+                  vals = raw[field] if field else raw
+                  result.extend(vals)
+                  if len(vals) < 100:
+                      break
+              return result
+          def json_file(path):
+              return json.loads(base64.b64decode(api(f"repos/{repo}/contents/{path}?ref=main")["content"]))
+          def old(a):
+              return a.get("state") == "uploaded" and a["name"].lower().endswith(".mp4") and dt(a["updated_at"]) < cutoff and dt(a["created_at"]) < cutoff
+          
+          def release_run_proof(release, asset):
+              # A tag sem ID de execução não prova que o arquivo foi publicado.
+              m = re.search(r"(?<!\d)(\d{10,})(?:-\d+)?$", release["tag_name"])
+              if not m:
+                  return False
+              rid = m.group(1)
+              run = api(f"repos/{repo}/actions/runs/{rid}")
+              if run.get("status") != "completed" or run.get("conclusion") != "success" or dt(run["updated_at"]) >= cutoff:
+                  return False
+              if not (dt(run["created_at"]) <= dt(asset["created_at"]) <= dt(asset["updated_at"]) <= dt(run["updated_at"])):
+                  return False
+              jobs = pages(f"repos/{repo}/actions/runs/{rid}/jobs?filter=latest", "jobs")
+              # Se outro destino falhou, o vídeo pode continuar pendente.
+              if not jobs or any(j.get("conclusion") not in ("success", "skipped") for j in jobs):
+                  return False
+              for job in jobs:
+                  names = {s["name"] for s in job.get("steps", []) if s.get("conclusion") == "success" and (s["name"].startswith("Publicar ") or s["name"] == "Entregar MP4 à Meta")}
+                  if not names:
+                      continue
+                  log = subprocess.check_output(["gh","run","view","--repo",repo,"--job",str(job["id"]),"--log"], text=True, stderr=subprocess.DEVNULL)
+                  for name in names:
+                      step_lines = "\n".join(parts[2] for line in log.splitlines() if len(parts := line.split("\t", 2)) == 3 and parts[1] == name)
+                      # URL exata do arquivo E ID/permalink de postagem no MESMO passo.
+                      if asset["browser_download_url"] in step_lines and re.search(r"media_id\s*=\s*\d{10,}\b", step_lines) and re.search(r"permalink\s*=\s*https://(?:www\.)?instagram\.com/(?:reel|p)/[\w-]+", step_lines):
+                          return True
+              return False
+          
+          def caixeiro_proof(release, asset, records):
+              m = re.fullmatch(r"(cx\d+)\.mp4", asset["name"])
+              if not m:
+                  return False
+              ep = m.group(1)
+              if not re.fullmatch(rf"midia-{ep}-[0-9a-f]+", release["tag_name"]):
+                  return False
+              digest = asset.get("digest") or ""
+              if not digest.startswith("sha256:" + release["tag_name"].rsplit("-", 1)[1]):
+                  return False
+              manifest = json_file(f"reels/{ep}-release.json")
+              if manifest.get("urls", {}).get(asset["name"]) != asset["browser_download_url"]:
+                  return False
+              rows = [r for r in records if r.get("id") == ep and not r.get("ensaio")]
+              if not rows:
+                  return False
+              row = max(rows, key=lambda x: dt(x["quando"]))
+              return bool(row.get("media_id") and row.get("instagram") is True and row.get("telegram") is True and dt(asset["updated_at"]) <= dt(row["quando"]) < cutoff)
+          
+          releases = pages(f"repos/{repo}/releases")
+          records = json_file("conteudo/publicados.json") if repo.endswith("/caixeiro-na-corrida") else None
+          eligible, protected = [], 0
+          for release in releases:
+              if release.get("draft") or release.get("prerelease"):
+                  continue
+              for asset in release.get("assets", []):
+                  if not old(asset):
+                      continue
+                  try:
+                      if records is not None:
+                          confirmed = caixeiro_proof(release, asset, records)
+                      else:
+                          # Stories só são excluídos por confirmação específica; não inferir pela publicação de Reel.
+                          confirmed = "story" not in asset["name"].lower() and release_run_proof(release, asset)
+                  except (ValueError, KeyError, OSError, subprocess.CalledProcessError):
+                      confirmed = False
+                  if confirmed:
+                      eligible.append(asset)
+                  else:
+                      protected += 1
+          report = {"elegiveis": [{"id": a["id"], "nome": a["name"], "bytes": a["size"]} for a in eligible], "bytes": sum(a["size"] for a in eligible), "preservados_sem_confirmacao": protected}
+          print(json.dumps(report, indent=2, ensure_ascii=False), flush=True)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+              f.write("### Simulação\n\n```json\n" + json.dumps(report, indent=2, ensure_ascii=False) + "\n```\n")
+          if os.environ.get("APLICAR") == "true":
+              removed = 0
+              for a in eligible:
+                  current = api(f"repos/{repo}/releases/assets/{a['id']}")
+                  if not old(current) or any(current.get(k) != a.get(k) for k in ("name","size","updated_at","digest","browser_download_url")):
+                      continue
+                  subprocess.run(["gh","api","--method","DELETE",f"repos/{repo}/releases/assets/{a['id']}"], check=True)
+                  removed += 1
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as f:
+                  f.write(f"\nMP4s excluídos: {removed}\n")
+          PY
