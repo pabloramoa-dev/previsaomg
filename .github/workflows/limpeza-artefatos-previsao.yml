@@ -56,7 +56,7 @@ jobs:
                   run = cache[run_id]
                   name = run.get("name", "")
                   if (run.get("status") != "completed" or run.get("conclusion") != "success"
-                      or run.get("event") != "schedule" or forbidden.search(name) or not expected.search(name)):
+                      or run.get("event") not in {"schedule", "repository_dispatch"} or forbidden.search(name) or not expected.search(name)):
                       continue
                   plan.append({"id": a["id"], "name":a["name"], "bytes":a["size_in_bytes"]})
               if len(items) < 100:
@@ -65,7 +65,7 @@ jobs:
           summary = {"simulacao": True, "elegiveis": plan, "bytes": sum(x["bytes"] for x in plan)}
           print(json.dumps(summary, ensure_ascii=False), flush=True)
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as f:
-              f.write(f"Artefatos elegíveis: {len(plan)}; bytes: {summary['bytes']}.\\n")
+              f.write(f"Artefatos elegíveis: {len(plan)}; bytes: {summary['bytes']}.\n")
           if apply:
               for a in plan:
                   subprocess.run(["gh","api","-X","DELETE",f"repos/{repo}/actions/artifacts/{a['id']}"],check=True)
