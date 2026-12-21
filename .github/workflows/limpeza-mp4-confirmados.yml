@@ -48,7 +48,10 @@ jobs:
                       break
               return result
           def json_file(path):
-              return json.loads(base64.b64decode(api(f"repos/{repo}/contents/{path}?ref=main")["content"]))
+              endpoint = f"repos/{repo}/contents/{path}?ref=main"
+              # Acima de 1 MB, Contents deixa de devolver o campo base64 completo.
+              # Solicitar a representação raw oficial, sem expor ou baixar MP4.
+              return json.loads(subprocess.check_output(["gh","api","-H","Accept: application/vnd.github.raw+json",endpoint], text=True, stderr=subprocess.DEVNULL))
           def old(a):
               return a.get("state") == "uploaded" and a["name"].lower().endswith(".mp4") and dt(a["updated_at"]) < cutoff and dt(a["created_at"]) < cutoff
           
