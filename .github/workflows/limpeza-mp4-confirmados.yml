@@ -113,6 +113,22 @@ jobs:
               code = historical_workflow(workflow, run["head_sha"])
               return ('gh release create "$TAG" saida/conteudo.mp4' in code and 'BASE="https://github.com/${{ github.repository }}/releases/download/$TAG"' in code and '--video-url "$BASE/conteudo.mp4"' in code and 'github.run_id' in code and 'github.run_attempt' in code)
           
+          # Auditoria individual cruzando o arquivo, workflow original e fila publicada.
+          AUDITADOS = {"881719788":["49386555346","sha256:50a73efda6391a2a67aa96318219578cc5ef63145a1889cf50aebe5d307c544f","18124162415010612","75b9aa8d261cdf48c92952fa10a8c32dd7450227438f8ada0f7b5cfb00127a99","2026-12-14T18:01:08-03:00","reel-noite-49386555346"],"884227307":["49498800368","sha256:12021eec5976fbbfd7054b45dddf11aa1fada1599c6604a4f0c9ad814d4ad790","17917105569594291","7c4231e80c7e386ca52acea2940ac09b1e053d9c2f5c23fb2aed56e83b0fe846","2026-12-15T06:00:48-03:00","reel-49498800368"],"887124220":["49641193025","sha256:3acb8d518124260eb9cbea7cdc350446e8e198c50b46832e8104b538b80201ab","17921404002507368","5783240be2b533a9d80999033676586fc015de26e8841464ddd9c62439a54bb2","2026-12-15T18:01:32-03:00","reel-noite-49641193025"],"889574977":["49754739434","sha256:d8a71a1282defe6b1f2eabc9c8d1c4b9c688e2c95217f464d2446f5546803fab","18497829892105353","562ebfc01daad456fa31217baa932e8f060c93a578985719fcff5bb56b11ef9e","2026-12-16T06:00:52-03:00","reel-49754739434"]}
+          def audited_weather(release, asset, rid, jobs):
+              item = AUDITADOS.get(str(asset.get("id")))
+              if not item or item[0] != rid or item[1] != asset.get("digest") or item[5] != release.get("tag_name") or asset.get("name") != "REEL.mp4":
+                  return False
+              rows = [r for r in editorial_receipts if r.get("dedupe_key") == item[3]]
+              if len(rows) != 1 or rows[0].get("status") != "published" or str(rows[0].get("media_id")) != str(item[2]) or rows[0].get("published_at") != item[4]:
+                  return False
+              if not dt(asset["updated_at"]) <= dt(item[4]) < cutoff:
+                  return False
+              steps = [s for j in jobs for s in j.get("steps", []) if s.get("conclusion")=="success"]
+              host = [s for s in steps if "Hospedar MP4 em Release" in s.get("name","")]
+              pub = [s for s in steps if s.get("name") == "Publicar o Reel do dia"]
+              return any(dt(s["started_at"]) <= dt(asset["created_at"]) <= dt(asset["updated_at"]) <= dt(s["completed_at"]) + timedelta(seconds=1) for s in host) and any(dt(s["started_at"]) <= dt(item[4]) <= dt(s["completed_at"]) + timedelta(seconds=1) for s in pub)
+          
           def release_run_proof(release, asset):
               m = re.search(r"(?<!\d)(\d{10,})(?:-\d+)?$", release["tag_name"])
               if not m:
@@ -126,6 +142,8 @@ jobs:
               jobs = pages(f"repos/{repo}/actions/runs/{rid}/jobs?filter=latest", "jobs")
               if not jobs or any(j.get("conclusion") not in ("success", "skipped") for j in jobs):
                   return False
+              if audited_weather(release, asset, rid, jobs):
+                  return True
               for job in jobs:
                   names = {s["name"] for s in job.get("steps", []) if s.get("conclusion") == "success" and (s["name"].startswith("Publicar ") or s["name"] == "Entregar MP4 à Meta")}
                   if not names:
