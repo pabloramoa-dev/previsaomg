@@ -52,8 +52,56 @@ jobs:
           def old(a):
               return a.get("state") == "uploaded" and a["name"].lower().endswith(".mp4") and dt(a["updated_at"]) < cutoff and dt(a["created_at"]) < cutoff
           
+          def same_step_proof(log, url):
+              # A saída do gh pode usar "UNKNOWN STEP" ou logs sem prefixo. Localizar a
+              # variável de upload efetivamente resolvida, não só o código que a declara.
+              escaped = re.escape(url)
+              bind = re.compile(r"(?m)^.*(?:[A-Z_]+(?:VIDEO|MEDIA|MP4)[A-Z_]*|REEL_VIDEO_URL|VIDEO_URL|--video-url)\s*(?:[:=]|\s)\s*[\"']?" + escaped + r"(?=\s|[\"']|$)")
+              for match in bind.finditer(log):
+                  segment = log[match.end():match.end()+16000]
+                  # Não cruzar para a etapa seguinte nem aceitar outro arquivo de vídeo.
+                  segment = re.split(r"\n[^\n]*##\[group\]Run ", segment, maxsplit=1)[0]
+                  if re.search(r"media_id\s*=\s*\d{10,}\b", segment) and re.search(r"permalink\s*=\s*https://(?:www\.)?instagram\.com/(?:reel|p)/[\w-]+", segment):
+                      if re.search(r"DRY-RUN: nenhum|Nenhuma publicação foi realizada|Publicação anterior inconclusiva", segment, re.I):
+                          continue
+                      return True
+              return False
+          
+          def get_log(job):
+              # API de log do job, diretamente (suporta redirecionamento oficial).
+              for cmd in (["gh","api",f"repos/{repo}/actions/jobs/{job}/logs"],
+                          ["gh","run","view","--repo",repo,"--job",str(job),"--log"]):
+                  try:
+                      log = subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL, timeout=60)
+                      if log.strip():
+                          yield log
+                  except (subprocess.CalledProcessError, subprocess.TimeoutExpired, UnicodeError):
+                      continue
+          
+          def historical_workflow(path, head):
+              value = api(f"repos/{repo}/contents/{path}?ref={head}")["content"]
+              return base64.b64decode(value).decode()
+          
+          def mengao_proof(log, release, asset, run, receipts):
+              if asset["name"] != "conteudo.mp4" or not re.fullmatch(r"(?:cobertura|giro)-\d{10,}-\d+", release["tag_name"]):
+                  return False
+              release_page = f"https://github.com/{repo}/releases/tag/{release['tag_name']}"
+              # Só aceitar a URL exata criada pelo gh e um recibo posterior, com o ID
+              # registrado no estado persistente do pipeline.
+              if release_page not in log:
+                  return False
+              suffix = log.split(release_page, 1)[1][:16000]
+              m = re.search(r"\[ig\] PUBLICADO: media_id\s+(\d{10,})\b", suffix)
+              if not m:
+                  return False
+              receipt = [row for row in receipts if str(row.get("media_id")) == m.group(1) and row.get("status")=="publicado" and row.get("formato")!="story" and dt(asset["updated_at"]) <= dt(row["atualizado_em"]) < cutoff]
+              if not receipt:
+                  return False
+              workflow = ".github/workflows/cobertura.yml" if release["tag_name"].startswith("cobertura-") else ".github/workflows/video_diario.yml"
+              code = historical_workflow(workflow, run["head_sha"])
+              return ('gh release create "$TAG" saida/conteudo.mp4' in code and 'BASE="https://github.com/${{ github.repository }}/releases/download/$TAG"' in code and '--video-url "$BASE/conteudo.mp4"' in code and 'github.run_id' in code and 'github.run_attempt' in code)
+          
           def release_run_proof(release, asset):
-              # A tag sem ID de execução não prova que o arquivo foi publicado.
               m = re.search(r"(?<!\d)(\d{10,})(?:-\d+)?$", release["tag_name"])
               if not m:
                   return False
@@ -64,18 +112,20 @@ jobs:
               if not (dt(run["created_at"]) <= dt(asset["created_at"]) <= dt(asset["updated_at"]) <= dt(run["updated_at"])):
                   return False
               jobs = pages(f"repos/{repo}/actions/runs/{rid}/jobs?filter=latest", "jobs")
-              # Se outro destino falhou, o vídeo pode continuar pendente.
               if not jobs or any(j.get("conclusion") not in ("success", "skipped") for j in jobs):
                   return False
               for job in jobs:
                   names = {s["name"] for s in job.get("steps", []) if s.get("conclusion") == "success" and (s["name"].startswith("Publicar ") or s["name"] == "Entregar MP4 à Meta")}
                   if not names:
                       continue
-                  log = subprocess.check_output(["gh","run","view","--repo",repo,"--job",str(job["id"]),"--log"], text=True, stderr=subprocess.DEVNULL)
-                  for name in names:
-                      step_lines = "\n".join(parts[2] for line in log.splitlines() if len(parts := line.split("\t", 2)) == 3 and parts[1] == name)
-                      # URL exata do arquivo E ID/permalink de postagem no MESMO passo.
-                      if asset["browser_download_url"] in step_lines and re.search(r"media_id\s*=\s*\d{10,}\b", step_lines) and re.search(r"permalink\s*=\s*https://(?:www\.)?instagram\.com/(?:reel|p)/[\w-]+", step_lines):
+                  for log in get_log(job["id"]):
+                      for name in names:
+                          step_lines = "\n".join(parts[2] for line in log.splitlines() if len(parts := line.split("\t", 2)) == 3 and parts[1] == name)
+                          if asset["browser_download_url"] in step_lines and re.search(r"media_id\s*=\s*\d{10,}\b", step_lines) and re.search(r"permalink\s*=\s*https://(?:www\.)?instagram\.com/(?:reel|p)/[\w-]+", step_lines):
+                              return True
+                      if same_step_proof(log, asset["browser_download_url"]):
+                          return True
+                      if repo.endswith("/mengao-da-sala") and mengao_proof(log,release,asset,run,mengao_receipts):
                           return True
               return False
           
@@ -100,6 +150,7 @@ jobs:
           
           releases = pages(f"repos/{repo}/releases")
           records = json_file("conteudo/publicados.json") if repo.endswith("/caixeiro-na-corrida") else None
+          mengao_receipts = json_file("data/publicacoes.json").get("itens", []) if repo.endswith("/mengao-da-sala") else []
           eligible, protected = [], 0
           for release in releases:
               if release.get("draft") or release.get("prerelease"):
