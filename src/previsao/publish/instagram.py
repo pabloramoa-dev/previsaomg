@@ -128,7 +128,7 @@ def create_reel(video_url: str, caption: str) -> str:
     user, token, version, _ = _cfg()
     corpo = {
         "media_type":"REELS", "video_url":video_url, "caption":caption,
-        "share_to_feed":"true"}
+        "share_to_feed":"true","is_ai_generated":"true"}
     # Capa da grade (o frame 0 do HyperFrames é só o cenário). Vem por variável
     # de ambiente para não mudar a assinatura usada pelo cli e pelos testes.
     capa_url = os.environ.get("PREVISAO_CAPA_URL", "").strip()
