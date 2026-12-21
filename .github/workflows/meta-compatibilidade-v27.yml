@@ -1,0 +1,88 @@
+name: Meta - compatibilidade de leitura v27 (sem publicar)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/meta-compatibilidade-v27.yml'
+permissions:
+  contents: read
+concurrency:
+  group: meta-compatibilidade-leitura
+  cancel-in-progress: true
+jobs:
+  compatibilidade:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install 'requests>=2.32,<3'
+      - name: Comparar leitura da conta e antirrepublicacao
+        env:
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          META_GRAPH_VERSION: ${{ vars.META_GRAPH_VERSION || 'v26.0' }}
+        run: |
+          python - <<'PY'
+          import json, os, re, requests
+          from pathlib import Path
+          user = os.environ.get('IG_USER_ID', '').strip()
+          token = os.environ.get('IG_ACCESS_TOKEN', '').strip()
+          host = ('graph.instagram.com' if token.startswith('IG') else 'graph.facebook.com')
+          current = os.environ.get('META_GRAPH_VERSION', 'v26.0').strip()
+          report = {'publication': False, 'method': 'GET only', 'expected_username': 'previsaomg', 'results': {}}
+          def check(version, endpoint, fields, **params):
+              try:
+                  res = requests.get(f'https://{host}/{version}/{user}{endpoint}',
+                      params={'fields': fields, 'access_token': token, **params}, timeout=20, allow_redirects=False)
+                  try:
+                      data = res.json()
+                  except ValueError:
+                      data = {}
+                  out = {'http_status': res.status_code}
+                  if isinstance(data, dict):
+                      err = data.get('error')
+                      if isinstance(err, dict):
+                          for key in ('code', 'error_subcode'):
+                              if isinstance(err.get(key), int):
+                                  out[key] = err[key]
+                      if res.status_code == 200:
+                          if endpoint == '':
+                              out['username_matches'] = str(data.get('username', '')).casefold() == 'previsaomg'
+                              out['id_present'] = bool(data.get('id'))
+                              out['id_matches_config'] = str(data.get('id', '')) == user
+                              # Mesma verificação de destino adotada pelo publicador de produção.
+                              out['ok'] = out['username_matches'] and out['id_present']
+                          else:
+                              out['ok'] = isinstance(data.get('data'), list)
+                  return out
+              except requests.RequestException:
+                  return {'ok': False, 'error': 'request_failed'}
+          if not user.isdigit() or not token:
+              report['status'] = 'blocked_missing_credentials'
+          elif not re.fullmatch(r'v[0-9]+\.[0-9]+', current):
+              report['status'] = 'blocked_invalid_version'
+          else:
+              for version in dict.fromkeys((current, 'v27.0')):
+                  identity = check(version, '', 'id,username')
+                  results = {'identity': identity}
+                  if identity.get('ok'):
+                      results['media_read'] = check(version, '/media', 'id,caption,timestamp', limit=1)
+                      results['publishing_quota_read'] = check(version, '/content_publishing_limit', 'config,quota_usage')
+                  report['results'][version] = results
+              report['status'] = 'read_compatible' if all(report['results'].get(v, {}).get(k, {}).get('ok') for v in (current, 'v27.0') for k in ('identity', 'media_read')) else 'read_needs_review'
+          print(json.dumps(report, indent=2))
+          Path('meta-compatibilidade.json').write_text(json.dumps(report, indent=2))
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+              f.write('## Compatibilidade somente leitura (nao valida POST)\n\n```json\n'+json.dumps(report, indent=2)+'\n```\n')
+          if report['status'] != 'read_compatible':
+              raise SystemExit(1)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: meta-compatibilidade-v27
+          path: meta-compatibilidade.json
+          retention-days: 3
