@@ -421,18 +421,8 @@ jobs:
 
       # O MP4 só precisa existir enquanto a Meta baixa. Guardar um Release por
       # dia para sempre enche o repositório de mídia que ninguém usa.
-      - name: Apagar Releases de Reel com mais de 7 dias
+      - name: Retenção de Releases pela limpeza confirmada
         if: ${{ always() && needs.trava.outputs.publicar == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          LIMITE=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)
-          gh release list --repo "${{ github.repository }}" --limit 100 \
-            --json tagName,createdAt \
-            --jq ".[] | select(.createdAt < \"$LIMITE\") | select(.tagName | test(\"^(reel|pilot)-\")) | .tagName" \
-          | while read -r TAG; do
-              [ -z "$TAG" ] && continue
-              echo "apagando release $TAG"
-              gh release delete "$TAG" --repo "${{ github.repository }}" --cleanup-tag --yes
-            done
+        run: echo "A limpeza de MP4s roda separadamente e exige recibo. Releases, tags e pendências preservadas."
