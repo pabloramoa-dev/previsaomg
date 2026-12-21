@@ -77,7 +77,7 @@ jobs:
             output/CAPA.jpg
             output/LEGENDA.txt
             output/work_comunicado/roteiro.txt
-          retention-days: 14
+          retention-days: 3
 
       # ---------------------------------------------------------- publicação
 

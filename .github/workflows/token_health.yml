@@ -78,4 +78,4 @@ jobs:
         with:
           name: meta-health-${{ github.run_id }}
           path: output/meta-health.json
-          retention-days: 14
+          retention-days: 3

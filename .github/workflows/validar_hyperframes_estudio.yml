@@ -61,5 +61,5 @@ jobs:
             output/estudio/
             hyperframes/build/pacote.json
             output/estudio/*.quality.json
-          retention-days: 14
+          retention-days: 3
           if-no-files-found: error
