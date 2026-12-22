@@ -24,7 +24,7 @@ jobs:
   monitorar:
     if: github.event_name != 'push' || contains(github.event.head_commit.message, '[plantao-mg]') || contains(github.event.head_commit.message, '[previa-mg]')
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 170
     env:
       TZ: America/Sao_Paulo
       # Publicação automática apenas em execução agendada ou manual autorizada.
@@ -44,7 +44,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          (python -m scripts.monitor_alertas || (sleep 20 && python -m scripts.monitor_alertas)) | tee -a "$GITHUB_STEP_SUMMARY"
+          python fontes_reserva.py --ate 15:00 --pronto output/roteiro_alerta_mg.yml -- scripts.monitor_alertas | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Verificar elegibilidade
         id: previa
         run: |
@@ -64,7 +64,7 @@ jobs:
         if: steps.previa.outputs.render == 'true'
         run: |
           set -o pipefail
-          (python -m scripts.monitor_alertas || (sleep 20 && python -m scripts.monitor_alertas)) | tee -a "$GITHUB_STEP_SUMMARY"
+          python fontes_reserva.py -- scripts.monitor_alertas | tee -a "$GITHUB_STEP_SUMMARY"
           if test -s output/roteiro_alerta_mg.yml; then
             echo 'render=true' >> "$GITHUB_OUTPUT"
           else
