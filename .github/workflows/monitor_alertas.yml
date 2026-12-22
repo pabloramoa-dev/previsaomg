@@ -20,7 +20,7 @@ jobs:
   monitorar:
     if: github.event_name != 'push' || contains(github.event.head_commit.message, '[plantao-mg]') || contains(github.event.head_commit.message, '[previa-mg]')
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     env:
       TZ: America/Sao_Paulo
       # Publicação automática apenas em execução agendada ou manual autorizada.
@@ -66,8 +66,23 @@ jobs:
           else
             echo 'Sem aviso elegível após atualização; não renderizar aviso vencido.' >> "$GITHUB_STEP_SUMMARY"
           fi
-      - name: Renderizar plantão com Bia e Bira e validar
+      # Modelo principal: 3D com Bia e Bira e a capa própria dos alertas (motor único
+      # no previsao-modelo). Se falhar, o vídeo normal abaixo entra de reserva.
+      # Desligar sem editar: variável ALERTA_3D=nao.
+      - name: Alerta em 3D com capa de alerta
+        id: alerta3d
         if: steps.atual.outputs.render == 'true'
+        continue-on-error: true
+        uses: pabloramoa-dev/previsao-modelo/.github/actions/alerta-3d@main
+        with:
+          roteiro: output/roteiro_alerta_mg.yml
+          video: output/ALERTA.mp4
+          capa: output/CAPA.jpg
+          cenario: cidade-rio
+          ligado: ${{ vars.ALERTA_3D || 'sim' }}
+          consulta: output/alerta_selecionado.json
+      - name: Vídeo normal (reserva)
+        if: steps.atual.outputs.render == 'true' && steps.alerta3d.outputs.usado != '3d'
         run: |
           python hyperframes/comunicado_dupla.py output/roteiro_alerta_mg.yml --out output/ALERTA.mp4
           python scripts/qa_video.py output/ALERTA.mp4 --alerta

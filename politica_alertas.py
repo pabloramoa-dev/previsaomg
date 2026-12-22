@@ -204,8 +204,14 @@ def o_que_esperar(descricoes, eventos=""):
     """Tira do texto oficial os números que importam (chuva, vento) e o granizo."""
     texto = " ".join(re.sub(r"<[^>]+>", " ", str(d or "")) for d in descricoes)
     partes = []
+    # "superior a 100 mm/dia" é MAIS DE 100, nunca "até 100" (texto dos avisos vermelhos)
+    _ACIMA = r"(?:superior(?:es)?\s+a|maior(?:es)?\s+(?:que|do que)|acima\s+de|mais\s+de)\s+"
+    acima = (re.search(_ACIMA + _NUM + r"\s*mm\s*/\s*(dia)", texto, re.I)
+             or re.search(_ACIMA + _NUM + r"\s*mm\s*/\s*(h)", texto, re.I))
     m = re.search(_NUM + r"\s*(?:e|a|-|–)\s*" + _NUM + r"\s*mm\s*/\s*h", texto, re.I)
-    if m:
+    if acima:
+        partes.append(f"mais de {acima.group(1)} milímetros " + ("no dia" if acima.group(2).lower() == "dia" else "por hora"))
+    elif m:
         partes.append(f"chuva de {m.group(1)} a {m.group(2)} milímetros por hora")
     else:
         m = re.search(r"(?:até|entre)?\s*" + _NUM + r"\s*(?:e|a|-|–)?\s*" + r"(\d+)?\s*mm\s*/\s*dia", texto, re.I)
@@ -214,6 +220,10 @@ def o_que_esperar(descricoes, eventos=""):
     m = re.search(_NUM + r"\s*(?:e|a|-|–)\s*" + _NUM + r"\s*km\s*/\s*h", texto, re.I)
     if m:
         partes.append(f"ventos de {m.group(1)} a {m.group(2)} quilômetros por hora")
+    else:
+        m = re.search(_ACIMA + _NUM + r"\s*km\s*/\s*h", texto, re.I)
+        if m:
+            partes.append(f"ventos acima de {m.group(1)} quilômetros por hora")
     if "granizo" in _norm(texto + " " + eventos):
         partes.append("possibilidade de granizo")
     if not partes:
