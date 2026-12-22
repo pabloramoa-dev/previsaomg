@@ -2,6 +2,10 @@ name: Resumo diário de alertas — 14h BRT
 on:
   schedule:
     - cron: '0 17 * * *' # 14h BRT
+  # Gatilho principal: cron-job.org às 13h40 (Brasília), POST /dispatches
+  # {"event_type":"alertas"}. O agendamento do GitHub atrasa horas: fica de reserva.
+  repository_dispatch:
+    types: [alertas]
   workflow_dispatch:
     inputs:
       publicar:
