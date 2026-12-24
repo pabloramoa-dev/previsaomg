@@ -70,30 +70,66 @@ def publicado(itens: list[dict], turno: str, dia: str) -> dict | None:
 
 
 def escolher_turno(agora: datetime, evento: str = "", cron: str = "") -> tuple[str | None, str]:
-    """Resgata somente previsão nova do turno vigente, dentro da janela local.
-    Cron conhecido entregue atrasado pode acionar o turno atual, nunca o vencido."""
+    """Quem manda é a hora REAL de Brasília, não a hora nominal do cron.
+    Cron entregue atrasado resgata o turno vigente, nunca o vencido."""
     agora = agora.astimezone(FUSO)
+    vigente = next((t for t, (ini, fim) in JANELA.items() if ini <= agora.time() <= fim), None)
     if evento == "schedule":
         turno = turno_do_cron(cron)
         if turno is None:
             return None, f"cron de resgate desconhecido: {cron!r}"
+        if vigente == turno:
+            return turno, f"cron {cron} → turno {turno}"
+        if vigente:
+            return vigente, (f"cron do turno {turno} atrasado às {agora:%H:%M}; "
+                             f"resgate de previsão nova do turno {vigente}")
         ini, fim = JANELA[turno]
-        if not ini <= agora.time() <= fim:
-            for vigente, (inicio, final) in JANELA.items():
-                if inicio <= agora.time() <= final:
-                    return vigente, (f"cron do turno {turno} atrasado às {agora:%H:%M}; "
-                                     f"resgate de previsão nova do turno {vigente}")
-            return None, (f"cron do turno {turno} entregue às {agora:%H:%M}, fora da janela "
-                          f"{ini:%H:%M}-{fim:%H:%M}: nada publicado (previsão vencida)")
-        return turno, f"cron {cron} → turno {turno}"
-    for turno, (ini, fim) in JANELA.items():
-        if ini <= agora.time() <= fim:
-            return turno, f"{agora:%H:%M} dentro da janela do turno {turno}"
+        return None, (f"cron do turno {turno} entregue às {agora:%H:%M}, fora da janela "
+                      f"{ini:%H:%M}-{fim:%H:%M}: nada publicado (previsão vencida)")
+    if vigente:
+        return vigente, f"{agora:%H:%M} dentro da janela do turno {vigente}"
     return None, f"{agora:%H:%M} fora das janelas seguras: nada publicado"
 
 
+ESPERA_MAX_S = 60 * 60
+
+
+def segundos_ate_abertura(agora: datetime) -> int:
+    """Quanto falta para a próxima janela abrir, se for em até 1 h; senão 0.
+
+    O Reel é preparado ANTES do horário. Quando ele quebra no preparo (ex.: às
+    05:45), o resgate acorda na hora, mas a janela só abre às 06:00. Antes ele
+    encerrava "sem ação" e o turno se perdia (24/12/2026); agora espera abrir.
+    """
+    agora = agora.astimezone(FUSO)
+    for ini, _ in JANELA.values():
+        falta = (agora.replace(hour=ini.hour, minute=ini.minute, second=0, microsecond=0) - agora).total_seconds()
+        if 0 < falta <= ESPERA_MAX_S:
+            return int(falta) + 1
+    return 0
+
+
+def indefinido(itens: list[dict], turno: str, dia: str) -> dict | None:
+    """Item que a Meta PODE ter publicado sem confirmar: nunca repetir sozinho."""
+    for item in reversed(itens):
+        if (item.get("status") in ("unknown", "publishing")
+                and str(item.get("claimed_at", ""))[:10] == dia
+                and turno_do_item(item) == turno):
+            return item
+    return None
+
+
 def _gh(*args: str) -> str:
-    return subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout
+    # Consulta ("gh api") aceita nova tentativa em falha passageira; disparo, não.
+    vezes = 3 if args and args[0] == "api" else 1
+    for n in range(vezes):
+        try:
+            return subprocess.run(["gh", *args], check=True, capture_output=True, text=True).stdout
+        except subprocess.CalledProcessError as exc:
+            if n + 1 == vezes or "HTTP 4" in (exc.stderr or ""):
+                raise
+            time.sleep(5 * (n + 1))
+    raise AssertionError("inalcançável")
 
 
 def _ler_remoto(repo: str, caminho: str):
@@ -180,13 +216,15 @@ def campos_extras(turno: str) -> list[str]:
     return args
 
 
-def tentativas_hoje(repo: str, workflow: str, dia: str) -> int:
+def tentativas_hoje(repo: str, workflow: str, dia: str, desde: hora = hora(0)) -> int:
+    """Disparos manuais/resgate do dia a partir de `desde` (abertura do turno):
+    tentativas da manhã não consomem as da noite quando o workflow é o mesmo."""
     saida = _gh("api", f"repos/{repo}/actions/workflows/{workflow}/runs?event=workflow_dispatch&per_page=30",
                 "-q", ".workflow_runs[].created_at")
     n = 0
     for linha in saida.split():
         criado = datetime.fromisoformat(linha.replace("Z", "+00:00")).astimezone(FUSO)
-        if criado.date().isoformat() == dia:
+        if criado.date().isoformat() == dia and criado.time() >= desde:
             n += 1
     return n
 
@@ -256,6 +294,13 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     agora = datetime.now(tz=FUSO)
+    espera = segundos_ate_abertura(agora)
+    if espera:
+        resumo(f"### Resgate antecipado\n\n{agora:%H:%M}: a janela do turno abre em "
+               f"{espera // 60 + 1} min; aguardando para conferir e resgatar.")
+        sys.stdout.flush()
+        time.sleep(espera)
+        agora = datetime.now(tz=FUSO)
     dia = agora.date().isoformat()
     turno, motivo = escolher_turno(agora, a.evento, a.cron)
     if turno is None:
@@ -288,8 +333,16 @@ def main(argv: list[str] | None = None) -> int:
         resumo(f"### Turno {turno} de {dia} já publicado\n\n- media_id: `{ja['media_id']}`\n- formato: `{ja.get('format')}`")
         return 0
 
+    if os.environ.get("ADAPTADOR", "fila") == "fila":
+        duvida = indefinido(fila_remota(a.repo), turno, dia)
+        if duvida:
+            resumo(f"### Resgate suspenso\n\nItem do turno {turno} em estado `{duvida['status']}`: a Meta pode "
+                   "ter publicado. Confira o perfil antes de repetir.")
+            print("::error::publicação sem confirmação da Meta; resgate não repete para não duplicar")
+            return 1
+
     workflow = workflow_do_turno(turno)
-    feitas = tentativas_hoje(a.repo, workflow, dia)
+    feitas = tentativas_hoje(a.repo, workflow, dia, JANELA[turno][0])
     if feitas >= MAX_TENTATIVAS and not em_andamento(a.repo, workflow):
         resumo(f"### Resgate bloqueado\n\n{feitas} tentativas manuais/resgate de `{workflow}` hoje "
                f"(limite {MAX_TENTATIVAS}). Turno {turno} continua SEM publicação: verificar manualmente.")

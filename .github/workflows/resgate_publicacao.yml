@@ -26,9 +26,9 @@ permissions:
 
 jobs:
   resgatar:
-    if: ${{ vars.AUTOMATION_ENABLED != 'false' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'failure' && (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'repository_dispatch'))) }}
+    if: ${{ vars.AUTOMATION_ENABLED != 'false' && (github.event_name != 'workflow_run' || (contains(fromJSON('["failure","timed_out","startup_failure"]'), github.event.workflow_run.conclusion) && (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'repository_dispatch'))) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 85
+    timeout-minutes: 150  # até 1 h de espera da janela + render + publicação
     concurrency:
       group: resgate-publicacao
       cancel-in-progress: false
