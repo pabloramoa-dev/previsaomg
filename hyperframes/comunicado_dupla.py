@@ -97,6 +97,8 @@ def carregar_roteiro(caminho, agora=None, ignorar_validade=False):
         raise RoteiroInvalido('a primeira fala tem de ser cena: abertura')
     if falas[-1].get('cena') != 'cta':
         raise RoteiroInvalido('a última fala tem de ser cena: cta')
+    from fala_final import encerrar   # todo vídeo termina com a mesma fala
+    falas = encerrar(falas, manter_texto=True)
     validade = r.get('validade')
     if validade:
         limite = dt.datetime.fromisoformat(str(validade))

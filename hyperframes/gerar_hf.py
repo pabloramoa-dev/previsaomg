@@ -310,6 +310,12 @@ def preparar(personagem, out, snapshot=None, formato='antes_de_sair', topico=Non
         except Exception as _erro:
             print(f'[boletim_util] falhou ({_erro!r}); usando o roteiro antigo')
 
+    # Todo vídeo termina com a mesma fala (fala_final.py). Alerta em partes
+    # já vem encerrado pelo próprio roteiro.
+    from fala_final import encerrar
+    if not (snapshot or {}).get('alerta_14h'):
+        batidas = encerrar(batidas)
+
     # 1) voz -> linha do tempo real (com o mesmo corte editorial do Manim)
     segs = narrar(batidas, personagem, work)
     if not demo:

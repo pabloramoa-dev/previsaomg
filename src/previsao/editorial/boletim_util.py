@@ -23,11 +23,16 @@ Qualquer erro aqui também volta ao roteiro antigo (ver gerar_hf.py).
 from __future__ import annotations
 
 import math
+import sys
 from datetime import datetime
 import os
 from statistics import median
 
-from .formats import abertura_chuva_24h, batida
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))   # raiz: fala_final.py
+from fala_final import CHAMADA_FINAL, FALA_FINAL  # noqa: E402
+from .formats import abertura_chuva_24h, batida  # noqa: E402
 from .script import faixa_escrita, faixa_falada, hora_agora
 
 try:                                   # canais estaduais (com estado.py)
@@ -500,10 +505,8 @@ def batidas_util(snapshot, amanha, cidades):
         b.append(batida(_lista(dicas)[0].upper() + _lista(dicas)[1:] + '.'))
 
     # 7) CTA curto
-    alvo = 'bairro' if _estado is None else 'cidade'
-    b.append(batida(f'Comente sua {alvo} que a gente responde.' if alvo == 'cidade'
-                    else 'Comente seu bairro que a gente responde.', 'cta',
-                    chamada=f'COMENTE {"SEU BAIRRO" if alvo == "bairro" else "SUA CIDADE"}',
+    b.append(batida(FALA_FINAL, 'cta',
+                    chamada=CHAMADA_FINAL,
                     sub='Previsão todo dia às 6h e às 18h'))
     return b
 
