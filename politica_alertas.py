@@ -121,12 +121,24 @@ def _tempo_real(agora) -> bool:
         return False
 
 
+# Pedido do Pablo em 27/12/2026: nenhum alerta automático neste dia. Vence sozinha à meia-noite.
+SEM_ALERTAS_EM = {"2026-12-27"}
+
+
+def _pausado_hoje() -> bool:
+    from zoneinfo import ZoneInfo
+    return (os.environ.get("GITHUB_EVENT_NAME") in ("schedule", "repository_dispatch")
+            and datetime.now(ZoneInfo("America/Sao_Paulo")).date().isoformat() in SEM_ALERTAS_EM)
+
+
 # ------------------------------------------------------------ política ---
 def filtrar_oficiais(avisos, agora, raiz=".", registrar_motivo=None):
     """Devolve (avisos que podem virar vídeo, motivo)."""
     avisos = list(avisos or [])
     if not avisos:
         return [], "sem aviso"
+    if _pausado_hoje():
+        return [], "alertas automáticos em pausa hoje, a pedido"
     graves = [a for a in avisos if nivel(a) >= _minimo()]
     if not graves:
         return [], "só aviso amarelo (perigo potencial): não vira vídeo"
@@ -144,6 +156,8 @@ def filtrar_oficiais(avisos, agora, raiz=".", registrar_motivo=None):
 
 def filtrar_modelos(eventos, agora=None, raiz="."):
     """Sinal só de previsão: tira a trovoada genérica (código WMO), que aparece quase todo dia."""
+    if _pausado_hoje():
+        return []
     fortes = [e for e in (eventos or []) if e.get("tipo") != "temporal"]
     if fortes and agora is not None and _tempo_real(agora) and publicados_hoje(agora, raiz) >= _limite():
         return []
