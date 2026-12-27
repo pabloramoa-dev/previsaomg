@@ -19,6 +19,7 @@ from src.previsao import config, estado
 INMET = 'https://apiprevmet3.inmet.gov.br'
 NS = {'cap': 'urn:oasis:names:tc:emergency:cap:1.2'}
 TIPOS = {
+    'ONDA DE CALOR': 'onda_calor',
     'TEMPESTADE': 'tempestade', 'GRANIZO': 'granizo', 'VENDAVAL': 'vendaval',
     'CHUVAS INTENSAS': 'chuva_intensa', 'ACUMULADO DE CHUVA': 'chuva_intensa',
     'CICLONE': 'ciclone', 'CICLONE TROPICAL': 'ciclone',
@@ -104,6 +105,9 @@ def roteiro_oficial(aviso):
     periodo = f"{inicio:%d/%m às %H:%M} até {fim:%d/%m às %H:%M}"
     orientacao = ('Não atravesse áreas alagadas. Afaste-se de encostas instáveis. '
                   'Em emergência, ligue cento e noventa e nove ou cento e noventa e três.')
+    if aviso['tipo'] == 'onda_calor':
+        orientacao = ('Beba água e evite o sol forte. Atenção com idosos e crianças. '
+                      'Em emergência ligue cento e noventa e nove ou cento e noventa e três.')
     if aviso['tipo'] in {'vendaval','granizo','tornado','ciclone'}:
         orientacao = ('Procure abrigo seguro, longe de janelas, árvores e postes. '
                       'Em emergência ligue cento e noventa e nove ou cento e noventa e três.')
@@ -266,6 +270,8 @@ def roteiro_consolidado(avisos, resumo):
         orient.append('Procure abrigo seguro')
     if 'desliz' in riscos or 'massa' in riscos:
         orient.append('Afaste-se de encostas instáveis')
+    if 'calor' in riscos:
+        orient.append('Beba água e evite o sol forte')
     if not orient:
         orient.append('Siga a Defesa Civil')
     quem='bira' if falas[-1]['quem']=='bia' else 'bia'
