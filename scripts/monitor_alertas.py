@@ -77,7 +77,8 @@ def ler_cap(xml, cidades, agora, parametros):
             alertas.append(dict(id=identificador, tipo=tipo, evento=evento, cidades=locais,
                                 inicio=inicio.isoformat(), fim=fim.isoformat(), fonte=fonte,
                                 severidade=campo(info, 'severity'), orgao='INMET',
-                                instrucoes=campo(info, 'instruction')))
+                                instrucoes=campo(info, 'instruction'),
+                                descricao=campo(info, 'description')))   # vento, chuva e granizo vêm daqui
     return alertas
 
 
@@ -273,13 +274,13 @@ def roteiro_consolidado(avisos, resumo):
     rodape=f'\nFontes: https://avisos.inmet.gov.br/ e https://idap.mdr.gov.br/ · {estado.arroba()} · Ref. {chave_boletim(avisos,resumo)}'
     from padrao_alertas import montar as padrao, extras as dados_extras
     import re
-    normalizados=[dict(a,fonte="INMET" if a.get("orgao")=="INMET" else "Defesa Civil",
+    normalizados=[dict(a,url=a["fonte"] if str(a.get("fonte")).startswith("http") else a.get("url") or "",fonte="INMET" if a.get("orgao")=="INMET" else "Defesa Civil",
                        descricao=a.get("descricao") or a.get("description") or "") for a in avisos]
     _beats_novos, legenda, lista=padrao(normalizados,"Minas Gerais",estado.arroba(),datetime.fromisoformat(resumo["checagem"]),estado.fuso())
     _novo = False
     try:  # roteiro curto da política de alertas (3 falas)
         from padrao_alertas import cartazes as _cartazes
-        if len(_beats_novos) == 3:
+        if len(_beats_novos) in (3, 4):
             curtas = _cartazes(_beats_novos)
             # O renderizador em dupla exige abertura e CTA nas extremidades.
             # Preservar o texto e os apresentadores das três falas aprovadas.
@@ -357,6 +358,8 @@ def main():
     if not alertas:
         print('Sem alerta publicável:', motivo)
         return
+    from alerta_amanha import completar
+    alertas = completar(alertas, agora)   # opcional: sem ele o alerta sai igual
     tags = set()
     if os.environ.get('GITHUB_ACTIONS') == 'true':
         tags = set(subprocess.check_output(['git','tag','--list','alerta-mg-*'], text=True).splitlines())

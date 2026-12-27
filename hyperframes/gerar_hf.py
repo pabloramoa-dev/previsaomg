@@ -251,6 +251,8 @@ def momento_da_capa(cenas, cortes, dur):
     if cenas and cenas[0].get("tipo") in ("abertura", "numero", "alerta"):
         ini = cenas[0]["ini"]
         fim = cortes[0] if cortes else dur
+        if cenas[0].get("tipo") == "alerta" and fim > ini + 2:
+            return round(ini + 1.6, 2)      # painel do aviso já inteiro na tela
         if fim > ini + 0.2:
             return round(ini + min(0.55, (fim - ini) * 0.45), 2)
     for j, c in enumerate(cenas):
@@ -310,6 +312,17 @@ def preparar(personagem, out, snapshot=None, formato='antes_de_sair', topico=Non
         except Exception as _erro:
             print(f'[boletim_util] falhou ({_erro!r}); usando o roteiro antigo')
 
+    # Aviso do INMET para amanhã (alerta_amanha.py): o Reel das 18h abre com ele.
+    com_aviso = False
+    if not demo and formato == 'amanha_no_estado':
+        try:
+            from alerta_completo import abrir_noite
+            antes = len(batidas)
+            batidas = abrir_noite(batidas, snapshot)
+            com_aviso = len(batidas) > antes
+        except Exception as _erro:
+            print(f'[alerta_amanha] bloco não aplicado ({_erro!r}); roteiro normal')
+
     # Todo vídeo termina com a mesma fala (fala_final.py). Alerta em partes
     # já vem encerrado pelo próprio roteiro.
     from fala_final import encerrar
@@ -318,7 +331,15 @@ def preparar(personagem, out, snapshot=None, formato='antes_de_sair', topico=Non
 
     # 1) voz -> linha do tempo real (com o mesmo corte editorial do Manim)
     segs = narrar(batidas, personagem, work)
-    if not demo:
+    if com_aviso:   # o mesmo vídeo vai para o Story: não pode passar de 60 s
+        from alerta_completo import caber_no_story
+        for _ in range(3):              # corta, narra e mede de novo
+            batidas, _mudou = caber_no_story(batidas, [s['fim'] - s['ini'] for s in segs])
+            if not _mudou:
+                break
+            print(f'[alerta_amanha] roteiro ajustado para o Story: {len(batidas)} batidas')
+            segs = narrar(batidas, personagem, work)
+    elif not demo:
         from src.previsao.editorial.duracao import cortar_para_janela
         duracoes = [s['fim'] - s['ini'] for s in segs]
         restantes, cortadas = cortar_para_janela(batidas, duracoes, teto=118.0)

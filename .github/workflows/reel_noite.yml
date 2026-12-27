@@ -236,6 +236,12 @@ jobs:
       - name: Coletar a previsão atual
         run: python -m scripts.collect_live output/snapshot.json
 
+      # Falha do INMET não para o Reel: o erro fica no log e o vídeo sai sem o bloco.
+      - name: Avisos do INMET válidos para amanhã
+        continue-on-error: true
+        timeout-minutes: 8
+        run: python fontes_reserva.py -- alerta_amanha output/snapshot.json
+
       - name: Avaliar pautas e atualizar a fila
         run: python -m scripts.editorial_scan output/snapshot.json --out data/editorial_queue.json
 

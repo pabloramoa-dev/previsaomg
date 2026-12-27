@@ -67,6 +67,12 @@ def main() -> None:
     legenda = finalizar_legenda(texto or build_caption(snapshot, item), snapshot, item)
     if len(legenda) > 2200 and texto:
         legenda = finalizar_legenda(build_caption(snapshot, item), snapshot, item)
+    try:  # aviso do INMET para amanhã no topo (só no Reel das 18h) e legenda sem emojis
+        from alerta_completo import legenda_noite, sem_emoji
+        noite = (item or {}).get('format') == 'amanha_no_estado'
+        legenda = legenda_noite(legenda, snapshot) if noite else sem_emoji(legenda)
+    except Exception as _erro:
+        print(f'[alerta_amanha] legenda sem o bloco de alerta ({_erro!r})')
     if len(legenda) > 2200:
         raise ValueError('Legenda com data excede limite da Meta')
     saida.write_text(legenda, encoding='utf-8')

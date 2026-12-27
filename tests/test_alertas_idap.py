@@ -87,15 +87,16 @@ def test_consolidado_muitos_municipios_resumo_e_extremo():
     assert len(video['falas']) == 3
 
 
-def test_acima_de_dez_somente_total_e_validade_simplificada():
+def test_acima_de_dez_total_tres_cidades_e_validade_completa():
+    # Regra do titular (27/12/2026): o total e 2 ou 3 cidades são falados; o resto fica na legenda.
     from scripts.monitor_alertas import consolidar_avisos, roteiro_consolidado
     a = ler_idap(CAP,CIDADES,AGORA)[0]
     a['cidades'] = [f'Cidade {i:02d}' for i in range(11)]
     v = roteiro_consolidado([a],consolidar_avisos([a],AGORA))
     fala = ' '.join(f['fala'] for f in v['falas'])
     assert 'para 11 cidades' in fala
-    assert all(nome not in fala for nome in a['cidades'])
-    assert 'Válido até amanhã, dia 30, às oito horas.' in fala
+    assert sum(nome in fala for nome in a['cidades']) == 3
+    assert 'Vale de hoje, às dezoito horas, até amanhã, às oito horas.' in fala
     assert all(nome in v['legenda'] for nome in a['cidades'])
     assert all(t not in fala.lower() for t in ('recorte','duplicidade','por cento','%'))
 
@@ -112,5 +113,5 @@ def test_prioridade_alternancia_icones_e_validade_compacta():
     cards = [f for f in v['falas'] if f['cena']=='cartaz']
     assert cards and all(f['gravidade'] == 'vermelho' and f['risco'] for f in cards)
     falas = ' '.join(f['fala'] for f in v['falas'])
-    assert falas.count('Válido até amanhã, dia 30, às oito horas.') == 1
+    assert falas.count('até amanhã, às oito horas.') == 1
     assert all(x not in falas.lower() for x in ('por cento','%','recorte','duplicidade','minutos'))

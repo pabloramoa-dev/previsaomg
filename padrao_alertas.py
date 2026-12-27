@@ -185,6 +185,13 @@ def montar(avisos, local, canal, agora, tz=None):
         beats = refazer_falas(beats, avisos, agora, tz)
     except Exception as exc:  # pragma: no cover
         print("[politica_alertas] falas antigas:", repr(exc))
+    # Alerta completo (27/12/2026): vento, chuva, granizo, validade, pico e cidades
+    # na fala, no painel e na legenda. Qualquer erro mantém o texto anterior.
+    try:
+        from alerta_completo import refazer
+        beats, legenda = refazer(beats, legenda, avisos, local, canal, agora, tz)
+    except Exception as exc:  # pragma: no cover
+        print("[alerta_completo] texto anterior mantido:", repr(exc))
     # Normalização editorial final, inclusive no roteiro de contingência.
     # Não altera a severidade técnica, os critérios ou os dados oficiais.
     for beat in beats:

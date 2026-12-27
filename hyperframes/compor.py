@@ -494,6 +494,12 @@ def cena_quadro(p, cena, bat):
 def cena_alerta(p, cena, bat):
     b = bat[cena["batidas"][0]]
     d = b["dados"]
+    if d.get("fonte_painel"):       # aviso oficial: painel com vento, chuva, granizo e cidades
+        from padrao_alertas import painel_html, icone_inundacao
+        tema_painel = d.get("tema") or tema_visual(b)
+        ico = (icone_inundacao() if tema_painel == "inundacao" else
+               icone_tempo(tema_painel, 92) if tema_painel != "tempo" else "")
+        return _scene(cena, p, RED, painel_html(d, ico))
     tema = tema_visual(b)
     aviso_svg = f'''<svg viewBox="-130 -120 260 230" width="240" height="212"><path d="M0 -105 L118 98 L-118 98 Z" fill="{YEL}" stroke="{PT}" stroke-width="12" stroke-linejoin="round"/>
   <rect x="-13" y="-48" width="26" height="92" rx="10" fill="{PT}"/><circle cx="0" cy="70" r="15" fill="{PT}"/></svg>'''
