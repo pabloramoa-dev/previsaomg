@@ -328,6 +328,10 @@ def preparar(personagem, out, snapshot=None, formato='antes_de_sair', topico=Non
     from fala_final import encerrar
     if not (snapshot or {}).get('alerta_14h'):
         batidas = encerrar(batidas)
+        # Cada cidade falada uma vez e quadro logo após a abertura (direto_ao_quadro.py).
+        if not demo:
+            from direto_ao_quadro import direto
+            batidas = direto(batidas)
 
     # 1) voz -> linha do tempo real (com o mesmo corte editorial do Manim)
     segs = narrar(batidas, personagem, work)
