@@ -81,7 +81,7 @@ def main() -> None:
             dados = json.loads((Path(args.caption_file).parent / "REEL.json").read_text(encoding="utf-8"))
             if dados.get("demo") is False and isinstance(dados.get("retencao"), dict):
                 r = dados["retencao"]
-                retencao = {k:r[k] for k in ("versao","gancho","tema","cta","duracao_s","capa_s") if k in r}
+                retencao = {k:r[k] for k in ("versao","gancho","tema","cta","duracao_s","capa_s", "aviso", "confirmou") if k in r}
         except (OSError, ValueError, TypeError):
             pass
         if retencao:
