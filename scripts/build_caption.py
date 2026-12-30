@@ -75,6 +75,8 @@ def main() -> None:
         print(f'[alerta_amanha] legenda sem o bloco de alerta ({_erro!r})')
     if len(legenda) > 2200:
         raise ValueError('Legenda com data excede limite da Meta')
+    from previsto_confirmado import na_legenda   # alerta das 18h que aconteceu
+    legenda = na_legenda(legenda)
     saida.write_text(legenda, encoding='utf-8')
     print(saida)
 
