@@ -59,7 +59,16 @@ def main() -> None:
     # Antes de media_publish nada foi ao ar: falha aqui devolve o item para a fila.
     try:
         container = create_reel(args.video_url, caption)
-        wait_ready(container)
+        try:
+            wait_ready(container)
+        except RuntimeError as exc:
+            # Container recusado no processamento: nada foi ao ar. Refaz uma vez
+            # sem a localização, que é opcional.
+            if str(exc) != 'container ERROR':
+                raise
+            print('::warning::container com localização falhou; refazendo sem ela')
+            container = create_reel(args.video_url, caption, com_localizacao=False)
+            wait_ready(container)
     except BaseException as exc:
         if args.queue:
             state.release(args.queue, key, f'falha antes de publicar: {type(exc).__name__}')

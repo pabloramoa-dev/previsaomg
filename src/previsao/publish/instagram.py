@@ -1,6 +1,7 @@
 from __future__ import annotations
 import os, re, time, requests, hashlib
 
+import localizacao_capital
 from .. import estado
 
 # Códigos da Meta que indicam problema de AUTORIZAÇÃO (token, permissão, app
@@ -124,7 +125,7 @@ def verify_destination() -> dict:
     return data
 
 
-def create_reel(video_url: str, caption: str) -> str:
+def create_reel(video_url: str, caption: str, com_localizacao: bool = True) -> str:
     user, token, version, _ = _cfg()
     corpo = {
         "media_type":"REELS", "video_url":video_url, "caption":caption,
@@ -137,8 +138,11 @@ def create_reel(video_url: str, caption: str) -> str:
         corpo["thumb_offset"] = capa_ms
     if capa_url:
         corpo["cover_url"] = capa_url
-    r = _create_with_retry(f"{base_url(version, token)}/{user}/media", headers=_auth(token), data=corpo, timeout=30)
-    return check(r)["id"]
+
+    def criar(dados):
+        return check(_create_with_retry(f"{base_url(version, token)}/{user}/media",
+                                        headers=_auth(token), data=dados, timeout=30))
+    return (localizacao_capital.criar(criar, corpo) if com_localizacao else criar(corpo))["id"]
 
 
 def create_story(video_url: str) -> str:
