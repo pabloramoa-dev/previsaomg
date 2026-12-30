@@ -153,7 +153,7 @@ def painel(tipo, d):
         a, b = (d['a'], d['b'])
         return _duplo(P.card_cidade(a['nome'], a['min'], a['max']), P.card_cidade(b['nome'], b['min'], b['max']))
     if tipo == 'umidade':
-        return _faixa(f"UMIDADE {d['umidade']}%", 'beba água', largura=P.larg_segura())
+        return _faixa(f"UMIDADE {d['umidade']}%", largura=P.larg_segura())
     if tipo == 'sem_chuva':
         xis = VGroup(Line(LEFT * 0.85 + UP * 0.85, RIGHT * 0.85 + DOWN * 0.85, stroke_color=P.VERM, stroke_width=18), Line(LEFT * 0.85 + DOWN * 0.85, RIGHT * 0.85 + UP * 0.85, stroke_color=P.VERM, stroke_width=18))
         return VGroup(_nuvem_grande(), xis)
@@ -162,11 +162,11 @@ def painel(tipo, d):
         gotas = VGroup(*[Line(ORIGIN, DOWN * 0.32, stroke_color='#5aa9e6', stroke_width=8).shift(RIGHT * x + DOWN * 0.85) for x in (-0.5, 0.0, 0.5)])
         return VGroup(_nuvem_grande(), gotas, Text(f"{c['chuva_mm']}mm", font=P.FONTE, weight=BOLD, font_size=38, color=WHITE).shift(DOWN * 1.6))
     if tipo == 'preparar':
-        return _faixa(d.get('cartaz', 'AMANHÃ'), 'deixe separado hoje', cor=P.AMAR)
+        return _faixa(d.get('cartaz', 'AMANHÃ'), cor=P.AMAR)
     if tipo == 'uv':
         u = d['uv']
         cor = '#8fbf72' if u <= 5 else '#e8b04b' if u <= 7 else P.VERM
-        return _faixa(f'UV {u}', d.get('aviso', ''), cor=cor, cor_txt=BLACK if u <= 7 else WHITE)
+        return _faixa(f'UV {u}', cor=cor, cor_txt=BLACK if u <= 7 else WHITE)
     if tipo == 'sensacao':
         return _duplo(_card_valor('Termômetro', d['real']), _card_valor('Você sente', d['sente']))
     if tipo == 'alerta':
