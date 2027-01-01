@@ -1,0 +1,63 @@
+name: Publicar notícia meteorológica confirmada
+
+# Trilha independente dos Reels de 6h/18h e do resumo oficial de 14h.
+# Não aceita alerts, risco, prévias, workflow_dispatch ou fontes sem validação central.
+on:
+  repository_dispatch:
+    types: [radar_noticia_confirmada]
+permissions:
+  contents: write
+concurrency:
+  group: noticia-confirmada-${{ github.event.client_payload.id }}
+  cancel-in-progress: false
+jobs:
+  publicar:
+    if: github.event.client_payload.publicar == 'sim' && vars.RADAR_PUBLICAR != 'false' && vars.AUTOMATION_ENABLED != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      VIDEO_URL: ${{ github.event.client_payload.video_url }}
+      CAPA_URL: ${{ github.event.client_payload.capa_url }}
+      LEGENDA_B64: ${{ github.event.client_payload.legenda_b64 }}
+      ID: ${{ github.event.client_payload.id }}
+      HANDLE: previsaomg
+      DESTINO: ${{ github.event.client_payload.handle }}
+      EXPECTED: ${{ vars.EXPECTED_IG_USERNAME }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - name: Validação do destino e das travas
+        run: |
+          set -euo pipefail
+          test "$DESTINO" = "$HANDLE"
+          test -z "$EXPECTED" || test "$EXPECTED" = "$HANDLE"
+          [[ "$ID" =~ ^[0-9]{7}-noticia_[a-z_]+-[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
+          [[ "$VIDEO_URL" =~ ^https://github\.com/pabloramoa-dev/previsao-modelo/releases/download/radar-$ID-[0-9]+/REEL\.mp4$ ]]
+          test ! -f data/meta_auth_bloqueio.json
+          if [ -f data/trava_meta.json ]; then
+            python -c 'import json; assert not json.load(open("data/trava_meta.json")).get("ativa")'
+          fi
+      - name: Publicador central
+        run: git clone -q --depth 1 https://github.com/pabloramoa-dev/previsao-modelo.git /tmp/modelo
+      - name: Conferir recibos e publicar somente notícia confirmada
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IG_USER_ID: ${{ secrets.IG_USER_ID }}
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+          META_GRAPH_VERSION: ${{ vars.META_GRAPH_VERSION }}
+        run: |
+          set -euo pipefail
+          # Falha de consulta não significa que o vídeo ainda não foi publicado.
+          refs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/radar-noticia-confirmada-$ID-" --jq '.[].ref')
+          if printf '%s\n' "$refs" | grep -Eq "^refs/tags/radar-noticia-confirmada-$ID-[0-9]+$"; then
+            echo "Já existe recibo Meta desta ocorrência" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          printf '%s' "$LEGENDA_B64" | base64 -d > /tmp/LEGENDA.txt
+          PYTHONPATH=/tmp/modelo/scripts/rede python -c 'from radar.publicar import noticia_confirmada_liberada; import os; from pathlib import Path; assert noticia_confirmada_liberada(os.environ["HANDLE"],os.environ["VIDEO_URL"],Path("/tmp/LEGENDA.txt").read_text())'
+          python /tmp/modelo/scripts/rede/radar/publicar.py --video-url "$VIDEO_URL" --legenda /tmp/LEGENDA.txt --handle "$HANDLE" ${CAPA_URL:+--capa-url "$CAPA_URL"} --publicar | tee /tmp/recibo.log
+          mid=$(sed -nE 's/^(PUBLICADO|DUPLICADA) media_id=([0-9]+)$/\2/p' /tmp/recibo.log | tail -1)
+          [[ "$mid" =~ ^[0-9]+$ ]] || { echo "::error::Sem confirmação Meta. Não registrar."; exit 1; }
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/radar-noticia-confirmada-$ID-$mid" -f "sha=$GITHUB_SHA" --silent
+          echo "Notícia confirmada na Meta: media_id=$mid" >> "$GITHUB_STEP_SUMMARY"
