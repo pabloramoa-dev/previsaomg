@@ -18,7 +18,7 @@ import re
 
 CHUVA_MM = 2.0
 _REDUNDANTE = re.compile(r'HORA DA CHUVA|CHANCE DE CHUVA|CHUVA PREVISTA|SENSAÇÃO TÉRMICA|^MÁXIMA ·', re.I)
-_DEPOIS = re.compile(r'^(Tempo seco|Vento(?: forte)?:|Os modelos não concordam)')
+_DEPOIS = re.compile(r'^(Tempo seco|Vento(?: forte)?:|Índice ultravioleta|Nos intervalos de sol|Os modelos não concordam)')
 _GRANDE_VOLUME = re.compile(
     r'Se você mora em (?P<nomes>.+?), preste atenção! Grande volume de chuva previsto (?P<quando>hoje|amanhã): '
     r'até (?P<mm>[\d.,]+) milímetros (?:em 24 horas|no dia), com risco de alagamentos\.(?P<resto>.*)', re.S)

@@ -58,6 +58,8 @@ def segunda_linha(c, esc):
         extras.append(("SENSAÇÃO", numero(c["sensacao"]) + "°"))
     if c.get("hora_chuva"):
         extras.append(("CHUVA", str(c["hora_chuva"]).upper()))
+    elif numero(c.get("pico_chuva_h")) and (c.get("chuva_mm") or 0) >= 2:
+        extras.append(("CHUVA", numero(c["pico_chuva_h"]) + "H"))
     elif numero(c.get("prob_chuva")):
         extras.append(("CHUVA", numero(c["prob_chuva"]) + "%"))
     if numero(c.get("umidade")):
