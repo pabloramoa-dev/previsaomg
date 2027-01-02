@@ -18,7 +18,7 @@ import re
 
 CHUVA_MM = 2.0
 _REDUNDANTE = re.compile(r'HORA DA CHUVA|CHANCE DE CHUVA|CHUVA PREVISTA|SENSAÇÃO TÉRMICA|^MÁXIMA ·', re.I)
-_DEPOIS = re.compile(r'^(Tempo seco|Vento forte|Os modelos não concordam)')
+_DEPOIS = re.compile(r'^(Tempo seco|Vento(?: forte)?:|Os modelos não concordam)')
 _GRANDE_VOLUME = re.compile(
     r'Se você mora em (?P<nomes>.+?), preste atenção! Grande volume de chuva previsto (?P<quando>hoje|amanhã): '
     r'até (?P<mm>[\d.,]+) milímetros (?:em 24 horas|no dia), com risco de alagamentos\.(?P<resto>.*)', re.S)
@@ -117,7 +117,7 @@ def _quadro(b, ditas):
 
 def _sem_cidade_repetida(b, ditas):
     """'Tempo seco: umidade de até 20 por cento em Floresta.' -> sem o lugar já dito."""
-    if not re.match(r'(Tempo seco|Vento forte)', b['fala']):
+    if not re.match(r'(Tempo seco|Vento(?: forte)?:)', b['fala']):
         return b
     novo = dict(b)
     for campo in ('fala', 'legenda'):

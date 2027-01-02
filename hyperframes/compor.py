@@ -1052,3 +1052,8 @@ _compor_sem_protecao = compor
 
 def compor(p):  # noqa: F811
     return _rig_anatomico.injetar(_compor_sem_protecao(p))
+
+
+# Quadro legível da rede: letra maior e cidade falada acesa (quadro_legivel.py).
+from quadro_legivel import instalar as _instalar_quadro  # noqa: E402
+_instalar_quadro(globals())

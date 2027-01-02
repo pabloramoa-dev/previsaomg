@@ -50,10 +50,24 @@ jobs:
         run: |
           python scripts/isolation_guard.py
           python -m pytest -q tests/test_hyperframes_estudio.py tests/test_direcao_expressiva.py tests/test_rig_anatomico.py
-      - name: Render de demonstração — nunca publica
+      - name: Coletar a previsão atual
+        run: python -m scripts.collect_live output/piloto_snapshot.json
+      - name: Render pelo caminho do Reel diário — nunca publica
         env:
-          PREVISAO_ANATOMIA_ESTRITA: \'1\'
-        run: python hyperframes/gerar_hf.py --demo --personagem ${{ matrix.personagem }} --out output/estudio/${{ matrix.personagem }}.mp4
+          PREVISAO_ESTILO: vox
+          PREVISAO_ANATOMIA_ESTRITA: '1'
+          PREVISAO_HORA_ALVO: ${{ matrix.personagem == 'bia' && '18' || '06' }}
+          FORMATO: ${{ matrix.personagem == 'bia' && 'amanha_no_estado' || 'chove_onde' }}
+        run: |
+          mkdir -p output/estudio
+          # Sem contraste no dia, a pauta da manhã é a de sempre.
+          P=${{ matrix.personagem }}
+          render() { python hyperframes/gerar_hf.py --snapshot output/piloto_snapshot.json --format "$1" --personagem $P --out output/estudio/$P.mp4; }
+          render "$FORMATO" || { test $P = bira && FORMATO=antes_de_sair && render antes_de_sair; }
+          echo "{\"format\": \"$FORMATO\", \"topic\": \"temperatura\", \"location_ids\": []}" > output/pauta.json
+          python -m scripts.build_caption output/piloto_snapshot.json output/estudio/LEGENDA.txt --pauta output/pauta.json
+          python tools/ritmo/relatorio.py output/estudio/$P.mp4 --pacote output/estudio/work_$P/pacote_hyperframes.json --out output/estudio/ritmo --nome $P || true
+          cat output/estudio/LEGENDA.txt output/estudio/ritmo/RELATORIO.md | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
           name: estudio-hyperframes-${{ matrix.personagem }}

@@ -291,6 +291,15 @@ jobs:
         if: steps.pauta.outputs.seguir == 'sim'
         run: python scripts/qa_video.py output/REEL.mp4
 
+      - name: Relatório de ritmo e som (só informa)
+        if: steps.pauta.outputs.seguir == 'sim'
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          P="${{ steps.pauta.outputs.personagem }}"
+          python tools/ritmo/relatorio.py output/REEL.mp4 --pacote "output/work_$P/pacote_hyperframes.json" --out output/ritmo --nome "Reel de $P"
+          cat output/ritmo/RELATORIO.md >> "$GITHUB_STEP_SUMMARY"
+
       - name: Mostrar pauta, roteiro e legenda no resumo
         if: steps.pauta.outputs.seguir == 'sim'
         run: |

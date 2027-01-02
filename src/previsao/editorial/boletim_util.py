@@ -44,6 +44,7 @@ CHUVA_PROB = 50       # mediana dos modelos a partir da qual "chove ali"
 CHUVA_MM = 2.0        # só MET: volume no dia a partir do qual "chove ali"
 CHUVA_MM_HORA = 0.5   # só MET: hora com chuva
 RAJADA_KMH = 45
+RAJADA_ALERTA_KMH = 60   # abaixo disto o vento é informado sem a tela vermelha de ATENÇÃO
 VENTO_MEDIO_KMH = 40
 FORA_DO_GRUPO = {'regiao_dos_lagos'}   # zonas faladas à parte (RJ)
 NOMES_CURTOS = {'Duque de Caxias': 'Caxias', 'Armação dos Búzios': 'Búzios'}
@@ -347,6 +348,9 @@ def batidas_util(snapshot, amanha, cidades):
         b.append(alerta)
     else:
         partes = []
+        if not amanha and any(_n(l.get('wind_gust_max_kmh')) and l['wind_gust_max_kmh'] >= RAJADA_ALERTA_KMH
+                              for l in locs):
+            partes.append('vento forte')   # o lugar e a força vêm na tela de alerta
         if calor_sens:
             partes.append(f'sensação de até {s_max} graus')
         elif calor_forte:
@@ -379,7 +383,7 @@ def batidas_util(snapshot, amanha, cidades):
     # 2) onde e a que horas chove (uma batida)
     if grupos:
         falas, legs, num, local = [], [], 'chuva', ''
-        for g in grupos[:2]:
+        for g in grupos[:2 if amanha else 1]:   # de manhã, só o principal
             outros = 'outros bairros' if _estado is None else 'outras cidades'
             if g['tipo'] == 'lagos':
                 onde = 'na Região dos Lagos'
@@ -430,7 +434,14 @@ def batidas_util(snapshot, amanha, cidades):
         b.append(batida('Os modelos não concordam sobre chuva: pode ter pancada isolada.'))
 
     # 3) calor de verdade
-    if calor_sens:
+    # De manhã a manchete já diz a sensação: aqui fica só o índice ultravioleta.
+    if calor_sens and not amanha and not alerta:
+        if uv is not None and uv >= 8:
+            nivel_uv = 'muito alto' if uv < 11 else 'extremo'
+            b.append(batida(f'Nos intervalos de sol, o índice ultravioleta fica {nivel_uv}.' if grupos
+                            else f'Índice ultravioleta {nivel_uv} {quando}.', 'gancho',
+                            numero=f'UV {round(uv)}', tema='calor', sub='ÍNDICE ULTRAVIOLETA · ' + quando.upper()))
+    elif calor_sens:
         quentes = [(c['regiao'] if c.get('regiao') in PREP_REGIAO else c['nome']) for c in cidades
                    if c.get('sensacao', 0) >= s_max - 1]
         quentes = list(dict.fromkeys(quentes))
@@ -473,7 +484,12 @@ def batidas_util(snapshot, amanha, cidades):
         v, l = max(med, key=lambda x: x[0])
         forte = (f'Vento forte: até {v:g} quilômetros por hora {_em(l["name"])}.',
                  f'vento de até {v:g} km/h · {l["name"]}')
-    if forte:
+    if forte and v < RAJADA_ALERTA_KMH:
+        b.append(batida(forte[0].replace('Vento forte', 'Vento'), 'gancho',
+                        forte[0].replace('Vento forte', 'Vento').replace(' quilômetros por hora', ' km/h'),
+                        numero=f'{v:g} km/h', tema='vento',
+                        sub=('RAJADAS · ' if raj else 'VENTO · ') + quando.upper(), local=l['name'].upper()))
+    elif forte:
         b.append(batida(forte[0], 'alerta', titulo='VENTO FORTE', detalhe=forte[1]))
 
     # 5) quadro: a voz só diz a faixa
@@ -501,7 +517,9 @@ def batidas_util(snapshot, amanha, cidades):
 
 
 # ------------------------------------------------------------- entrada ---
-FORMATOS_BASE = {'rio_antes_de_sair': False, 'antes_de_sair': False,
+# `chove_onde` é a pauta que quase sempre vence de manhã: sem ela aqui o boletim
+# útil não chegava ao Reel das 6h.
+FORMATOS_BASE = {'chove_onde': False, 'rio_antes_de_sair': False, 'antes_de_sair': False,
                  'amanha_no_rio': True, 'amanha_no_estado': True}
 
 
